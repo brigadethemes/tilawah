@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.Tilawah" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">#0B0D10</item>
+        <item name="colorPrimaryDark">#0B0D10</item>
+        <item name="colorAccent">#3FD0C9</item>
+        <item name="android:statusBarColor">#0B0D10</item>
+        <item name="android:navigationBarColor">#0B0D10</item>
+        <item name="android:windowBackground">#0B0D10</item>
+    </style>
+</resources>

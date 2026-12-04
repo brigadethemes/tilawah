@@ -1,0 +1,12 @@
+{
+  "name": "Tilawah · Quran, Prayer times, Qibla",
+  "short_name": "Tilawah",
+  "start_url": "./#/home",
+  "display": "standalone",
+  "background_color": "#0b0d10",
+  "theme_color": "#0b0d10",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

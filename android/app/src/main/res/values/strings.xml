@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Tilawah</string>
+    <string name="channel_adhan">Adhan alarms</string>
+    <string name="channel_notify">Prayer reminders</string>
+    <!-- Firebase console: Authentication → Sign-in method → Google → Web SDK configuration → Web client ID -->
+    <string name="google_web_client_id" translatable="false">REPLACE_WITH_WEB_CLIENT_ID.apps.googleusercontent.com</string>
+</resources>

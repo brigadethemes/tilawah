@@ -1,0 +1,1 @@
+-keepclassmembers class com.brigadethemes.tilawah.TilawahBridge { @android.webkit.JavascriptInterface <methods>; }

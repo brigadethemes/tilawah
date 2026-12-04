@@ -1,0 +1,29 @@
+/* Tilawah additions on top of the prototype styles: prayer alarms, tasbih, Islamic tools, preview badge */
+.livechip{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink3);padding:4px 10px;border-radius:12px;background:var(--raised)}
+.livechip i{width:7px;height:7px;border-radius:50%;background:#f5b942;animation:syncp 1.5s ease-in-out infinite}
+.pt{align-items:center;gap:10px}
+.pt .nm{flex:1}
+.pt .al{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:4px 12px;border-radius:16px;font-size:12px;font-weight:600;background:var(--raised);color:var(--ink2);transition:background-color .2s,transform .16s}
+.pt .al:active{transform:scale(.94)}
+.pt .al svg{width:14px;height:14px}
+.pt .al.m0{background:#fff;color:#000}
+.pt .al.m1{background:rgba(63,208,201,.16);color:var(--acc)}
+.compass.live{transition:transform .25s ease}
+.qok{color:var(--acc);font-weight:600}
+.tasbih{width:220px;height:220px;margin:6px auto;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 35% 30%,#1f6f7a,#0b2a33 70%);border:1px solid rgba(63,208,201,.4);box-shadow:0 18px 50px rgba(63,208,201,.18);user-select:none;transition:transform .12s}
+.tasbih:active{transform:scale(.96)}
+.tasbih b{font-size:64px;line-height:1;font-variant-numeric:tabular-nums}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.kal summary{list-style:none;display:flex;justify-content:space-between;gap:10px;cursor:pointer;font-weight:600;padding:4px 0}
+.kal summary::-webkit-details-marker{display:none}
+.u{font-family:"Noto Nastaliq Urdu",serif;line-height:2.1;direction:rtl}
+.zrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.zrow input{width:150px;text-align:right}
+table.rk{width:100%;border-collapse:collapse;font-size:14px;min-width:520px}
+table.rk th,table.rk td{padding:11px 10px;text-align:start;border-top:1px solid var(--line)}
+.verse .w.cur{color:#fff;text-shadow:0 0 10px rgba(255,255,255,.7)}
+.verse .w{color:inherit}
+.verse.cur .w{color:rgba(255,255,255,.45)}.verse.cur .w.done,.verse.cur .w.cur{color:#fff}
+.verse .ur{font-family:"Noto Nastaliq Urdu",serif;direction:rtl;text-align:right;line-height:2.3;color:var(--ink2);font-size:17px;margin:4px 0}
+.me .pill{margin-inline-start:auto}
+.hist .meta{font-size:12px}
