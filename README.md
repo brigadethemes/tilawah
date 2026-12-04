@@ -90,7 +90,7 @@ The Firebase free plan (Spark) covers about 50,000 reads and 20,000 writes a day
 
 Each time you change something and push, a new test build appears under Releases.
 
-To put the web app online too: go to **Settings → Pages → Source: GitHub Actions**. The "Deploy web app" workflow then publishes it at `https://<your-username>.github.io/tilawah/`.
+The "Deploy web app" workflow publishes the `web/` folder to the `gh-pages` branch, which GitHub Pages serves at `https://brigadethemes.github.io/tilawah/`.
 
 ### Way 2: Claude Code on your desktop
 
