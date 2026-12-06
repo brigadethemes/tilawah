@@ -547,13 +547,19 @@ async function pullCloud() {
       else if (k === "reciter") { const r = RS(c.reciter); if (r) st.reciter = r; }
       else if (k === "history") { const seen = new Set(); st.history = [...st.history, ...c.history].sort((a, b) => b.at - a.at).filter(h => { const key = h.s + ":" + h.at; if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 200); }
       else if (k === "stats") Object.entries(c.stats).forEach(([d, v]) => st.stats[d] = Math.max(st.stats[d] || 0, v));
+      else if (k === "tasbih") { const a = st.tasbih || {}, b = c.tasbih || {}; // keep whichever is further along
+        st.tasbih = (a.day || "") > (b.day || "") ? a : (b.day || "") > (a.day || "") ? b : ((a.total || 0) > (b.total || 0) ? a : b); }
       else st[k] = c[k];
       LS.set(k, toStore(k)); });
     meta(); }
+  Sync.pulled = true;
+  // Redraw the open screen so it shows the account's data (e.g. the tasbih count)
+  // instead of what was on screen before the data arrived.
+  if (c) { st.route = ""; go(location.hash || "#home"); }
   await pushCloud();
 }
 function queuePush(delay) { if (!st.user) return; const due = Date.now() + delay; if (Sync.timer && Sync.due <= due) return; clearTimeout(Sync.timer); Sync.due = due; Sync.timer = setTimeout(pushCloud, delay); }
-async function pushCloud() { clearTimeout(Sync.timer); Sync.timer = null; if (!st.user || !Sync.ready) return; const data = {}; SYNC_KEYS.forEach(k => data[k] = toStore(k));
+async function pushCloud() { clearTimeout(Sync.timer); Sync.timer = null; if (!st.user || !Sync.ready || !Sync.pulled) return; /* never save over the account before its data has loaded */ const data = {}; SYNC_KEYS.forEach(k => data[k] = toStore(k));
   try { await writeCloud(data); Sync.status = "Synced at " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
   catch (e) { Sync.status = e && e.code === "tilawah_suspended" ? e.message : "Sync failed, will retry"; } const s = $("#syncStatus"); if (s) s.textContent = Sync.status; }
 async function signIn() {
