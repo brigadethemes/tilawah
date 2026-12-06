@@ -28,6 +28,11 @@ class Frontend {
 		add_filter( 'display_post_states', array( $this, 'post_state' ), 10, 2 );
 		add_action( 'wp_ajax_tilawah_session', array( $this, 'session' ) );
 		add_action( 'wp_ajax_nopriv_tilawah_session', array( $this, 'session' ) );
+		// Bring people back to the app after they sign in from it, whatever login method
+		// or login plugin they use (password, passkey, emailed link, social login).
+		add_filter( 'login_redirect', array( $this, 'login_redirect' ), 9999, 3 );
+		add_action( 'admin_init', array( $this, 'return_to_app' ), 1 );
+		add_action( 'template_redirect', array( $this, 'return_to_app' ), 0 );
 	}
 
 	/**
@@ -107,6 +112,71 @@ class Frontend {
 		header( 'Referrer-Policy: strict-origin-when-cross-origin' );
 		echo $this->app_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from the bundled template; dynamic values escaped in app_html().
 		exit;
+	}
+
+	/**
+	 * Keep the app as the destination when the login form was asked to return to it,
+	 * even if another plugin changed the redirect.
+	 *
+	 * @param string           $to        Redirect chosen so far.
+	 * @param string           $requested Requested redirect_to.
+	 * @param \WP_User|\WP_Error $user      User.
+	 * @return string
+	 */
+	public function login_redirect( $to, $requested, $user ) {
+		if ( $user instanceof \WP_User && $requested && self::is_app_url( $requested ) ) {
+			return $requested;
+		}
+		return $to;
+	}
+
+	/**
+	 * After signing in from the app (it sets a short-lived "tilawah_return" cookie when
+	 * the Sign in button is pressed), send the person back to the app from wherever the
+	 * login landed them: the profile page, the dashboard or the home page.
+	 */
+	public function return_to_app() {
+		if ( empty( $_COOKIE['tilawah_return'] ) || ! is_user_logged_in() || wp_doing_ajax() || wp_doing_cron() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+			return;
+		}
+		if ( 'GET' !== ( $_SERVER['REQUEST_METHOD'] ?? 'GET' ) ) {
+			return;
+		}
+		setcookie( 'tilawah_return', '', time() - 3600, '/', '', is_ssl(), false ); // Same path the app set it on.
+		unset( $_COOKIE['tilawah_return'] );
+		if ( ! is_admin() && self::is_app_request() ) {
+			return; // Already on the app.
+		}
+		wp_safe_redirect( self::app_url() );
+		exit;
+	}
+
+	/**
+	 * Is this URL the app (its page or the fallback address)?
+	 *
+	 * @param string $url URL.
+	 * @return bool
+	 */
+	public static function is_app_url( $url ) {
+		$app = wp_parse_url( self::app_url() );
+		$u   = wp_parse_url( $url );
+		if ( empty( $u['host'] ) || empty( $app['host'] ) || strtolower( $u['host'] ) !== strtolower( $app['host'] ) ) {
+			return false;
+		}
+		if ( false !== strpos( (string) ( $u['query'] ?? '' ), 'tilawah_app=' ) ) {
+			return true;
+		}
+		return untrailingslashit( $u['path'] ?? '/' ) === untrailingslashit( $app['path'] ?? '/' ) && ! empty( $app['path'] ) && '/' !== $app['path'];
+	}
+
+	/**
+	 * Is the current front-end request for the app?
+	 *
+	 * @return bool
+	 */
+	private static function is_app_request() {
+		$page = (int) Settings::get( 'app_page_id' );
+		return (bool) ( get_query_var( 'tilawah_app' ) || ( $page && is_page( $page ) ) );
 	}
 
 	/**

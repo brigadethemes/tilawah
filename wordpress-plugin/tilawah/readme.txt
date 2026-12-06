@@ -4,7 +4,7 @@ Tags: quran, islam, prayer times, qibla, audio
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.1
+Stable tag: 1.1.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -91,6 +91,9 @@ The plugin adds a suggested section to your privacy policy, and works with Tools
 4. User details.
 
 == Changelog ==
+
+= 1.1.2 =
+* Fixed: after signing in from the app, people were left on the WordPress profile page (when a login plugin changed the redirect, or with emailed login links) and the app still showed the signed-out state. Signing in from the app now always returns to the app, signed in.
 
 = 1.1.1 =
 * Fixed: signed-in people were shown "Sign in" when the host or a CDN served a cached copy of the app page. The app now asks the site who is signed in every time it opens, and sends extra no-cache headers for LiteSpeed and CDNs.

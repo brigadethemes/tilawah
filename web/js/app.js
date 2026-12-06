@@ -557,7 +557,8 @@ async function pushCloud() { clearTimeout(Sync.timer); Sync.timer = null; if (!s
   try { await writeCloud(data); Sync.status = "Synced at " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
   catch (e) { Sync.status = e && e.code === "tilawah_suspended" ? e.message : "Sync failed, will retry"; } const s = $("#syncStatus"); if (s) s.textContent = Sync.status; }
 async function signIn() {
-  if (WPB) { const t = topWin(); t.location.href = WPB.login + (WPB.login.includes("?") ? "&" : "?") + "redirect_to=" + encodeURIComponent(t.location.href); return; }
+  if (WPB) { try { document.cookie = "tilawah_return=1; max-age=900; path=/; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : ""); } catch (e) {}
+    const t = topWin(); t.location.href = WPB.login + (WPB.login.includes("?") ? "&" : "?") + "redirect_to=" + encodeURIComponent(t.location.href); return; }
   if (!Sync.ready) { toast("Sign-in isn't set up yet. See the README to switch it on."); return; }
   if (Native && Native.googleSignIn) { Native.googleSignIn(); return; }
   const p = new firebase.auth.GoogleAuthProvider();
