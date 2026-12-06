@@ -26,6 +26,8 @@ class Frontend {
 		add_action( 'template_redirect', array( $this, 'maybe_render_app' ), 1 );
 		add_shortcode( 'tilawah', array( $this, 'shortcode' ) );
 		add_filter( 'display_post_states', array( $this, 'post_state' ), 10, 2 );
+		add_action( 'wp_ajax_tilawah_session', array( $this, 'session' ) );
+		add_action( 'wp_ajax_nopriv_tilawah_session', array( $this, 'session' ) );
 	}
 
 	/**
@@ -76,12 +78,27 @@ class Frontend {
 		if ( ! get_query_var( 'tilawah_app' ) && ! ( $page && is_page( $page ) ) ) {
 			return;
 		}
+		// Serve the app only on the site's own address (scheme + host). On another
+		// address (www vs non-www, http vs https) the login cookie isn't sent, so a
+		// signed-in person would look signed out. WordPress normally redirects these
+		// later in this hook; the app is rendered earlier, so redirect here.
+		$home   = wp_parse_url( home_url() );
+		$host   = isset( $_SERVER['HTTP_HOST'] ) ? strtolower( sanitize_text_field( wp_unslash( $_SERVER['HTTP_HOST'] ) ) ) : '';
+		$want   = strtolower( $home['host'] . ( isset( $home['port'] ) ? ':' . $home['port'] : '' ) );
+		$scheme = is_ssl() ? 'https' : 'http';
+		if ( $host && 'GET' === ( $_SERVER['REQUEST_METHOD'] ?? 'GET' ) && ( $host !== $want || $scheme !== $home['scheme'] ) ) {
+			$uri = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '/'; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- path only, sent to wp_safe_redirect.
+			wp_safe_redirect( $home['scheme'] . '://' . $want . '/' . ltrim( $uri, '/' ), 301 );
+			exit;
+		}
 		if ( ! file_exists( TILAWAH_DIR . 'app/index.html' ) ) {
 			wp_die( esc_html__( 'The Tilawah app files are missing. Please reinstall the plugin.', 'tilawah' ), '', array( 'response' => 500 ) );
 		}
 		// Never cache the app page: it carries the visitor's sign-in state and REST nonce,
 		// and a cached signed-out copy would keep asking people who just logged in to sign in.
 		nocache_headers();
+		header( 'X-LiteSpeed-Cache-Control: no-cache' ); // LiteSpeed server cache.
+		header( 'CDN-Cache-Control: no-store' );        // Cloudflare and other CDNs.
 		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
 			define( 'DONOTCACHEPAGE', true ); // Page-cache plugins (WP Super Cache, W3TC, LiteSpeed…).
 		}
@@ -90,6 +107,31 @@ class Frontend {
 		header( 'Referrer-Policy: strict-origin-when-cross-origin' );
 		echo $this->app_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from the bundled template; dynamic values escaped in app_html().
 		exit;
+	}
+
+	/**
+	 * Who is signed in, asked by the app on every load (admin-ajax is never page-cached,
+	 * so this works even when a host or CDN serves a cached copy of the app page).
+	 * Returns only the current visitor's own name, avatar and a REST nonce.
+	 */
+	public function session() {
+		nocache_headers();
+		header( 'X-LiteSpeed-Cache-Control: no-cache' );
+		if ( ! is_user_logged_in() ) {
+			wp_send_json( array( 'user' => null ) );
+		}
+		$u = wp_get_current_user();
+		wp_send_json(
+			array(
+				'user'   => array(
+					'uid'         => (int) $u->ID,
+					'displayName' => $u->display_name,
+					'photoURL'    => get_avatar_url( $u->ID, array( 'size' => 72 ) ),
+				),
+				'nonce'  => wp_create_nonce( 'wp_rest' ),
+				'logout' => html_entity_decode( wp_logout_url( self::app_url() ), ENT_QUOTES ),
+			)
+		);
 	}
 
 	/**
@@ -109,6 +151,7 @@ class Frontend {
 			'logout'    => '',
 			'sw'        => $s['enable_pwa'] && is_ssl() ? add_query_arg( 'tilawah_sw', '1', home_url( '/' ) ) : '',
 			'scope'     => $path ? trailingslashit( $path ) : '/',
+			'session'   => admin_url( 'admin-ajax.php?action=tilawah_session' ),
 			'signLabel' => $s['sign_label'],
 			'signNote'  => $s['sign_note'],
 			'track'     => $s['track_visitors'] && ( is_user_logged_in() || $s['track_guests'] ) ? esc_url_raw( rest_url( Rest::NS . '/track' ) ) : '',
@@ -188,10 +231,11 @@ class Frontend {
 		$boot  = '<script>';
 		$boot .= 'window.TILAWAH_WP=' . wp_json_encode( $cfg, $flags ) . ';';
 		$boot .= 'Object.assign(window.CONFIG||{},' . wp_json_encode( $overrides, $flags ) . ');';
-		// Keep one person's synced data from leaking to the next person on a shared device,
+		// Keep one person's synced data from leaking to the next person on a shared device
+		// (sign-outs are confirmed by app.js through the session check),
 		// then seed the site's defaults for first-time visitors.
 		$boot .= '(function(){try{var ls=localStorage,u=String(TILAWAH_WP.user?TILAWAH_WP.user.uid:0),p=ls.getItem("tw_wpuid"),k=' . wp_json_encode( $sync_keys ) . ';'
-			. 'if(p!==null&&p!=="0"&&p!==u){k.forEach(function(x){ls.removeItem("tw_"+x);});}ls.setItem("tw_wpuid",u);'
+			. 'if(u!=="0"){if(p!==null&&p!=="0"&&p!==u){k.forEach(function(x){ls.removeItem("tw_"+x);});}ls.setItem("tw_wpuid",u);}'
 			. 'var d=' . wp_json_encode( $defaults, $flags ) . ';Object.keys(d).forEach(function(x){if(ls.getItem("tw_"+x)===null)ls.setItem("tw_"+x,JSON.stringify(d[x]));});}catch(e){}})();';
 		$boot .= '</script>';
 		if ( ! $s['banner_enabled'] ) {

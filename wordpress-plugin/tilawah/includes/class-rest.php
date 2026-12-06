@@ -114,16 +114,16 @@ class Rest {
 			return new \WP_Error( 'tilawah_suspended', __( 'Your account is paused. Please contact the site owner.', 'tilawah' ), array( 'status' => 403 ) );
 		}
 		$limit = (int) Settings::get( 'rate_limit' );
-		$key   = 'tilawah_rl_' . $uid;
+		$key   = 'tilawah_rl_' . $uid . '_' . (int) floor( time() / MINUTE_IN_SECONDS ); // Fixed one-minute window.
 		$hits  = (int) get_transient( $key );
 		if ( $hits >= $limit ) {
 			if ( $hits === $limit ) {
 				Logger::log( 'security', 'warning', sprintf( 'User %d hit the sync rate limit (%d requests a minute).', $uid, $limit ), array(), $uid );
-				set_transient( $key, $hits + 1, MINUTE_IN_SECONDS );
+				set_transient( $key, $hits + 1, 2 * MINUTE_IN_SECONDS );
 			}
 			return new \WP_Error( 'tilawah_rate_limited', __( 'Too many requests. Please wait a minute.', 'tilawah' ), array( 'status' => 429 ) );
 		}
-		set_transient( $key, $hits + 1, MINUTE_IN_SECONDS );
+		set_transient( $key, $hits + 1, 2 * MINUTE_IN_SECONDS );
 		return true;
 	}
 

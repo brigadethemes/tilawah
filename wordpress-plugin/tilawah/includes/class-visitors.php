@@ -131,12 +131,12 @@ class Visitors {
 		}
 
 		// Rate limit per IP: 90 batches a minute.
-		$rk   = 'tilawah_trl_' . md5( self::raw_ip() );
+		$rk   = 'tilawah_trl_' . md5( self::raw_ip() ) . '_' . (int) floor( time() / MINUTE_IN_SECONDS ); // Fixed one-minute window.
 		$hits = (int) get_transient( $rk );
 		if ( $hits > 90 ) {
 			return new \WP_REST_Response( null, 429 );
 		}
-		set_transient( $rk, $hits + 1, MINUTE_IN_SECONDS );
+		set_transient( $rk, $hits + 1, 2 * MINUTE_IN_SECONDS );
 
 		$body = $request->get_json_params();
 		if ( ! is_array( $body ) ) {
