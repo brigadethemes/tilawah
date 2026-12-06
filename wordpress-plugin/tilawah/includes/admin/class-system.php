@@ -126,7 +126,7 @@ class System {
 	 */
 	public static function optimize() {
 		global $wpdb;
-		$n = Activity::purge_old() + Logger::purge_old();
+		$n = Activity::purge_old() + Logger::purge_old() + \Tilawah\Visitors::purge_old();
 		// Remove listening rows with zero seconds and activity of users that no longer exist.
 		$a = Installer::table( Installer::TABLE_ACTIVITY );
 		$l = Installer::table( Installer::TABLE_LISTENING );

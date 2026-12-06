@@ -127,6 +127,24 @@ class Privacy {
 				);
 			}
 		}
+		if ( 1 === (int) $page ) {
+			$visits = Visitors::visits( array( 'user_id' => $user->ID, 'per_page' => 500, 'order' => 'asc' ) );
+			foreach ( $visits['rows'] as $v ) {
+				$items[] = array(
+					'group_id'    => 'tilawah-visits',
+					'group_label' => __( 'Tilawah visits', 'tilawah' ),
+					'item_id'     => 'tilawah-visit-' . $v['id'],
+					'data'        => array(
+						array( 'name' => __( 'Started (UTC)', 'tilawah' ), 'value' => $v['started_at'] ),
+						array( 'name' => __( 'IP address', 'tilawah' ), 'value' => $v['ip'] ),
+						array( 'name' => __( 'Location', 'tilawah' ), 'value' => trim( $v['city'] . ', ' . $v['region'] . ', ' . $v['country_name'], ', ' ) ),
+						array( 'name' => __( 'Device', 'tilawah' ), 'value' => $v['device'] . ' · ' . $v['browser'] . ' · ' . $v['os'] ),
+						array( 'name' => __( 'Came from', 'tilawah' ), 'value' => $v['referrer'] ? $v['referrer'] : $v['source'] ),
+						array( 'name' => __( 'Sections opened', 'tilawah' ), 'value' => (string) $v['pages'] ),
+					),
+				);
+			}
+		}
 		$res = Activity::query(
 			array(
 				'user_id'  => $user->ID,
@@ -168,6 +186,7 @@ class Privacy {
 		}
 		$had = (bool) get_user_meta( $user->ID, User_Data::META_DATA, true );
 		User_Data::erase( $user->ID );
+		Visitors::delete_for_user( $user->ID );
 		Logger::log( 'audit', 'notice', sprintf( 'Personal data erasure removed Tilawah data for user %d.', $user->ID ) );
 		return array(
 			'items_removed'  => $had,
@@ -186,6 +205,7 @@ class Privacy {
 		}
 		$text  = '<p>' . esc_html__( 'When you sign in to the Tilawah app on this site, your app settings (language, reciter, translation, prayer location and calculation method, prayer alarms, daily goal, favourites, tasbih count), your listening history and your daily listening minutes are saved to your account so they follow you across devices.', 'tilawah' ) . '</p>';
 		$text .= '<p>' . esc_html__( 'We also record when you sign in, open the app and listen to a surah, to show you your history and to help us understand how the app is used. Failed sign-in attempts are logged with a shortened IP address to protect accounts.', 'tilawah' ) . '</p>';
+		$text .= '<p>' . esc_html__( 'To understand how the app is used and where our visitors come from, we record each visit to the app: the sections you open and how long you spend in them, the buttons you use, the address of the page that sent you here, your browser, device and language, and your IP address and approximate location (country and city). Location is worked out from the IP address by the free service freeipapi.com, or by our hosting network. Visitors who are not signed in are counted with a random identifier kept in their browser; no tracking cookies are used. This data is kept for the period set by the site owner and is included when you ask for a copy or deletion of your personal data.', 'tilawah' ) . '</p>';
 		$text .= '<p>' . esc_html__( 'Quran text, translations and audio are loaded from api.alquran.cloud, and prayer times and Hijri dates from api.aladhan.com. Your prayer location (latitude and longitude) is sent to api.aladhan.com to calculate prayer times. Fonts are loaded from Google Fonts.', 'tilawah' ) . '</p>';
 		wp_add_privacy_policy_content( 'Tilawah', wp_kses_post( $text ) );
 	}
@@ -197,5 +217,6 @@ class Privacy {
 	 */
 	public function user_deleted( $user_id ) {
 		Activity::delete_for_user( $user_id );
+		Visitors::delete_for_user( $user_id );
 	}
 }

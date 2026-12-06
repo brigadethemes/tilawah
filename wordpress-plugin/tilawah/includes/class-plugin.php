@@ -49,6 +49,7 @@ final class Plugin {
 		( new Monitor() )->register();
 		( new Notifications() )->register();
 		( new Cron() )->register();
+		( new Visitors() )->register();
 
 		if ( is_admin() ) {
 			( new Admin\Admin() )->register();

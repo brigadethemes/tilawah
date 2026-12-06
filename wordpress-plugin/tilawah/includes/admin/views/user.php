@@ -197,6 +197,69 @@ $tw_langs   = array(
 	</section>
 </div>
 
+<?php
+$tw_ue  = \Tilawah\Visitors::engagement( wp_date( 'Y-m-d', time() - 89 * DAY_IN_SECONDS ), wp_date( 'Y-m-d' ), $tw_id );
+$tw_sl  = \Tilawah\Visitors::sections();
+$tw_al  = \Tilawah\Visitors::actions();
+$tw_ut  = max( 1, array_sum( array_map( 'intval', wp_list_pluck( $tw_ue['sections'], 'secs' ) ) ) );
+$tw_ip  = (string) get_user_meta( $tw_id, 'tilawah_last_ip', true );
+$tw_loc = (string) get_user_meta( $tw_id, 'tilawah_location', true );
+?>
+<div class="tw-grid tw-grid-2">
+	<section class="tw-panel" aria-labelledby="tw-uuse-h">
+		<h2 id="tw-uuse-h"><?php esc_html_e( 'What they use most (90 days)', 'tilawah' ); ?></h2>
+		<?php if ( $tw_ue['sections'] ) : ?>
+			<ol class="tw-bars">
+				<?php foreach ( array_slice( $tw_ue['sections'], 0, 8 ) as $tw_s ) : ?>
+					<li><span class="tw-bar-label"><?php echo esc_html( $tw_sl[ $tw_s['name'] ] ?? $tw_s['name'] ); ?></span><span class="tw-bar" style="--w:<?php echo esc_attr( round( $tw_s['secs'] / $tw_ut * 100 ) ); ?>%"></span><span class="tw-bar-n"><?php echo esc_html( Admin::duration( $tw_s['secs'] ) ); ?></span></li>
+				<?php endforeach; ?>
+			</ol>
+			<?php if ( $tw_ue['actions'] ) : ?>
+				<p class="tw-sub">
+					<?php
+					echo esc_html(
+						__( 'Most used buttons:', 'tilawah' ) . ' ' . implode(
+							', ',
+							array_map(
+								static function ( $a ) use ( $tw_al ) {
+									return ( $tw_al[ $a['name'] ] ?? $a['name'] ) . ' (' . $a['n'] . ')';
+								},
+								array_slice( $tw_ue['actions'], 0, 6 )
+							)
+						)
+					);
+					?>
+				</p>
+			<?php endif; ?>
+		<?php else : ?>
+			<p class="tw-empty"><?php esc_html_e( 'No app visits recorded for this user yet.', 'tilawah' ); ?></p>
+		<?php endif; ?>
+	</section>
+	<section class="tw-panel" aria-labelledby="tw-uwhere-h">
+		<h2 id="tw-uwhere-h"><?php esc_html_e( 'Location and devices', 'tilawah' ); ?></h2>
+		<dl class="tw-dl">
+			<dt><?php esc_html_e( 'Last location', 'tilawah' ); ?></dt><dd><?php echo esc_html( $tw_loc ? trim( \Tilawah\Visitors::flag( (string) get_user_meta( $tw_id, 'tilawah_country', true ) ) . ' ' . $tw_loc ) : '—' ); ?></dd>
+			<dt><?php esc_html_e( 'Last IP address', 'tilawah' ); ?></dt><dd><?php echo $tw_ip ? '<code>' . esc_html( $tw_ip ) . '</code>' : '—'; ?></dd>
+			<dt><?php esc_html_e( 'Visits (90 days)', 'tilawah' ); ?></dt><dd><?php echo esc_html( number_format_i18n( $tw_ue['visits'] ) ); ?></dd>
+			<dt><?php esc_html_e( 'Time in the app', 'tilawah' ); ?></dt><dd><?php echo esc_html( Admin::duration( $tw_ue['secs'] ) ); ?></dd>
+		</dl>
+		<p class="tw-sub"><?php esc_html_e( 'Every visit with its IP, location, device and source is listed below.', 'tilawah' ); ?></p>
+	</section>
+</div>
+
+<section class="tw-panel" aria-labelledby="tw-uvis-h">
+	<h2 id="tw-uvis-h"><?php esc_html_e( 'Visits', 'tilawah' ); ?></h2>
+	<form method="get">
+		<input type="hidden" name="page" value="tilawah-users">
+		<input type="hidden" name="user" value="<?php echo (int) $tw_id; ?>">
+		<?php
+		$tw_vt = new \Tilawah\Admin\Visits_Table( $tw_id );
+		$tw_vt->prepare_items();
+		$tw_vt->display();
+		?>
+	</form>
+</section>
+
 <section class="tw-panel" aria-labelledby="tw-uact-h">
 	<h2 id="tw-uact-h"><?php esc_html_e( 'Activity', 'tilawah' ); ?></h2>
 	<form method="get">

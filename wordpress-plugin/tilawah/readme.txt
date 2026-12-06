@@ -4,7 +4,7 @@ Tags: quran, islam, prayer times, qibla, audio
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.1
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -33,6 +33,9 @@ A dashboard under **Tilawah** in wp-admin:
 * **Activity** – sign-ins, failed logins, registrations, app opens and plays, filterable by event, surah, user and date, exportable to CSV.
 * **Analytics** – daily active users, registrations, listening minutes and plays for 7, 30, 90 or 365 days or any date range; listening by hour; top surahs and reciters; listener preferences. Charts are interactive and can be shown as tables.
 * **Notifications** – new accounts, repeated failed logins and system alerts, with optional emails and a weekly summary.
+* **Engagement** – the most used parts of the app ranked by time spent, most opened surahs and Islamic tools, and the buttons people use.
+* **Visitors** – countries, cities, traffic sources and search engines, referring sites, landing pages, campaigns, devices, browsers and languages, and a list of every visit with IP, location and device.
+* **Live now** – who is in the app right now and which section they are in, with today's totals; numbers refresh every 10 seconds.
 * **Logs** – admin actions (audit trail), security events, errors and maintenance, searchable and exportable.
 * **Settings** – app page, defaults for new visitors (language, reciter, city, calculation method), support details shown in the app, account limits, alerts, data retention and uninstall behaviour; settings backup and restore.
 * **System** – versions, database tables and sizes, scheduled jobs, HTTPS and service checks, with repair and clean-up tools.
@@ -72,6 +75,8 @@ The app, running in the visitor's browser, connects to these free services:
 * **AlAdhan API** (api.aladhan.com) for prayer times and Hijri dates. It receives the latitude and longitude of the prayer location, the date and the calculation method. [Website](https://aladhan.com/prayer-times-api)
 * **Google Fonts** (fonts.googleapis.com, fonts.gstatic.com) for the Inter, Amiri and Noto Nastaliq Urdu fonts. Google receives the visitor's IP address and browser details. [Privacy policy](https://policies.google.com/privacy)
 
+* **FreeIPAPI** (free.freeipapi.com), when "Location lookup" is on in Settings › Visitor analytics: your server sends it a visitor's IP address to find their country and city. Results are cached for 30 days per IP. Not used when Cloudflare location headers are present. [Website](https://freeipapi.com) · [Terms](https://freeipapi.com/terms)
+
 The System page's "Check connections" button contacts the first two services from your server. Nothing else is sent anywhere; the plugin has no tracking and no ads.
 
 == Privacy ==
@@ -86,6 +91,13 @@ The plugin adds a suggested section to your privacy policy, and works with Tools
 4. User details.
 
 == Changelog ==
+
+= 1.1.0 =
+* New Engagement screen: which parts of the app people use most, time spent in each, most opened surahs and tools, and top actions.
+* New Visitors screen: countries, cities, traffic sources, referring sites, landing pages, campaigns, devices, browsers and languages, plus every visit with IP, location and device (filterable, exportable to CSV).
+* Live now: who is in the app right now and where, and today's totals; dashboard numbers update every 10 seconds without reloading.
+* User details show each person's most used sections, last IP and location, and their visits.
+* Settings for visitor analytics: guests on/off, full/shortened/no IP, location lookup, proxy IP header, Do Not Track.
 
 = 1.0.1 =
 * The sign-in button and note now describe the site's own accounts instead of Google (still changeable in Settings).

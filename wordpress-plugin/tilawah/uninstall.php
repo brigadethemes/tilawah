@@ -16,6 +16,7 @@ function tilawah_uninstall_site() {
 	global $wpdb;
 
 	wp_clear_scheduled_hook( 'tilawah_daily' );
+	wp_clear_scheduled_hook( 'tilawah_geo_lookup' );
 	foreach ( array( 'administrator', 'editor' ) as $role_name ) {
 		$role = get_role( $role_name );
 		if ( $role ) {
@@ -30,7 +31,7 @@ function tilawah_uninstall_site() {
 	}
 
 	// phpcs:disable WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-	foreach ( array( 'tilawah_activity', 'tilawah_listening', 'tilawah_logs' ) as $table ) {
+	foreach ( array( 'tilawah_activity', 'tilawah_listening', 'tilawah_sessions', 'tilawah_events', 'tilawah_logs' ) as $table ) {
 		$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}{$table}" );
 	}
 	// phpcs:enable

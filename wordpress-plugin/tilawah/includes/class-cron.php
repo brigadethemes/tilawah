@@ -47,6 +47,7 @@ class Cron {
 		$start   = microtime( true );
 		$removed = Activity::purge_old();
 		$logs    = Logger::purge_old();
+		$removed += Visitors::purge_old();
 		Stats::snapshot( true );
 		Stats::flush();
 

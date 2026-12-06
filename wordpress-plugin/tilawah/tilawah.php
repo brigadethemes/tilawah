@@ -3,7 +3,7 @@
  * Plugin Name:       Tilawah – Quran, Prayer Times & Qibla
  * Plugin URI:        https://github.com/brigadethemes/tilawah
  * Description:       A free Quran listening app for your site: recitations with Urdu and English translation, prayer times with alarms, Qibla, Islamic tools and WordPress accounts that keep each listener's settings and history, with an admin dashboard for users, activity and analytics.
- * Version:           1.0.1
+ * Version:           1.1.0
  * Requires at least: 6.4
  * Requires PHP:      7.4
  * Author:            BrigadeThemes
@@ -18,8 +18,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'TILAWAH_VERSION', '1.0.1' );
-define( 'TILAWAH_DB_VERSION', '1.0.0' );
+define( 'TILAWAH_VERSION', '1.1.0' );
+define( 'TILAWAH_DB_VERSION', '1.1.0' );
 define( 'TILAWAH_FILE', __FILE__ );
 define( 'TILAWAH_DIR', plugin_dir_path( __FILE__ ) );
 define( 'TILAWAH_URL', plugin_dir_url( __FILE__ ) );

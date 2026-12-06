@@ -111,6 +111,7 @@ class Frontend {
 			'scope'     => $path ? trailingslashit( $path ) : '/',
 			'signLabel' => $s['sign_label'],
 			'signNote'  => $s['sign_note'],
+			'track'     => $s['track_visitors'] && ( is_user_logged_in() || $s['track_guests'] ) ? esc_url_raw( rest_url( Rest::NS . '/track' ) ) : '',
 		);
 		if ( is_user_logged_in() ) {
 			$u             = wp_get_current_user();
@@ -198,7 +199,8 @@ class Frontend {
 		}
 
 		$app_js = '<script src="' . esc_url( $base . 'js/app.js?ver=' . $ver ) . '"></script>';
-		$html   = str_replace( $app_js, $boot . "\n" . $app_js, $html );
+		$track  = $cfg['track'] ? '<script src="' . esc_url( TILAWAH_URL . 'assets/app/track.js?ver=' . $ver ) . '" defer></script>' : '';
+		$html   = str_replace( $app_js, $boot . "\n" . $app_js . $track, $html );
 
 		/**
 		 * Filter the full app HTML before it is sent.

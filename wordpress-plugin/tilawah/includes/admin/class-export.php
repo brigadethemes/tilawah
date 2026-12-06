@@ -65,6 +65,18 @@ class Export {
 				$to   = isset( $req['to'] ) && Activity::is_date( $req['to'] ) ? $req['to'] : wp_date( 'Y-m-d' );
 				$this->analytics( $from, $to );
 				break;
+			case 'visits':
+				$this->visits(
+					array(
+						'country' => isset( $req['country'] ) && preg_match( '/^[A-Za-z]{2}$/', $req['country'] ) ? strtoupper( $req['country'] ) : '',
+						'source'  => isset( $req['source'] ) ? substr( sanitize_text_field( $req['source'] ), 0, 40 ) : '',
+						'device'  => isset( $req['device'] ) && in_array( $req['device'], array( 'mobile', 'tablet', 'desktop' ), true ) ? $req['device'] : '',
+						'who'     => isset( $req['who'] ) && in_array( $req['who'], array( 'signed', 'guest' ), true ) ? $req['who'] : '',
+						'search'  => isset( $req['search'] ) ? sanitize_text_field( $req['search'] ) : '',
+						'user_id' => isset( $req['user_id'] ) ? absint( $req['user_id'] ) : 0,
+					)
+				);
+				break;
 			case 'logs':
 				$this->logs( isset( $req['channel'] ) ? sanitize_key( $req['channel'] ) : '' );
 				break;
@@ -255,6 +267,25 @@ class Export {
 		foreach ( $s['labels'] as $i => $day ) {
 			$this->row( array( $day, $s['active'][ $i ], $s['new'][ $i ], $s['minutes'][ $i ], $s['plays'][ $i ] ) );
 		}
+		fclose( $this->out ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+	}
+
+	/**
+	 * Visits export.
+	 *
+	 * @param array $f Filters.
+	 */
+	private function visits( array $f ) {
+		Logger::log( 'audit', 'notice', 'Exported visits to CSV.', array_filter( $f ) );
+		$this->start( 'visits', array( 'ID', 'Started (UTC)', 'Last activity (UTC)', 'User ID', 'Visitor', 'New visitor', 'IP', 'Country', 'Region', 'City', 'Device', 'Browser', 'OS', 'Language', 'Time zone', 'Screen', 'Source', 'Referrer', 'Landing page', 'UTM source', 'UTM medium', 'UTM campaign', 'Sections opened', 'Seconds' ) );
+		$page = 1;
+		do {
+			$res = \Tilawah\Visitors::visits( array_merge( $f, array( 'per_page' => self::BATCH, 'page' => $page, 'order' => 'asc' ) ) );
+			foreach ( $res['rows'] as $r ) {
+				$this->row( array( $r['id'], $r['started_at'], $r['last_at'], $r['user_id'], $r['visitor'], $r['is_new'], $r['ip'], $r['country_name'] ? $r['country_name'] : $r['country'], $r['region'], $r['city'], $r['device'], $r['browser'], $r['os'], $r['lang'], $r['tz'], $r['screen'], $r['source'], $r['referrer'], $r['landing'], $r['utm_source'], $r['utm_medium'], $r['utm_campaign'], $r['pages'], $r['seconds'] ) );
+			}
+			++$page;
+		} while ( count( $res['rows'] ) === self::BATCH );
 		fclose( $this->out ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 	}
 

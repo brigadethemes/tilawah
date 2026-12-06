@@ -69,6 +69,22 @@ class Rest {
 
 		register_rest_route(
 			self::NS,
+			'/admin/live',
+			array(
+				'methods'             => \WP_REST_Server::READABLE,
+				'callback'            => static function () {
+					$res = rest_ensure_response( Visitors::live() );
+					$res->header( 'Cache-Control', 'no-store, private' );
+					return $res;
+				},
+				'permission_callback' => static function () {
+					return current_user_can( Installer::CAP_VIEW );
+				},
+			)
+		);
+
+		register_rest_route(
+			self::NS,
 			'/admin/stats',
 			array(
 				'methods'             => \WP_REST_Server::READABLE,

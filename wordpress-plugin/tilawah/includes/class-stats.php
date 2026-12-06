@@ -153,7 +153,7 @@ class Stats {
 					'generated'      => $now,
 				);
 			},
-			300
+			60
 		);
 	}
 

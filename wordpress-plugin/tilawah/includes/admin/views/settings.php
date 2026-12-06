@@ -17,6 +17,7 @@ $tw_tabs = array(
 	'support'       => __( 'Support', 'tilawah' ),
 	'accounts'      => __( 'Accounts & limits', 'tilawah' ),
 	'notifications' => __( 'Notifications', 'tilawah' ),
+	'visitors'      => __( 'Visitor analytics', 'tilawah' ),
 	'privacy'       => __( 'Privacy & data', 'tilawah' ),
 	'backup'        => __( 'Backup', 'tilawah' ),
 );
@@ -132,6 +133,14 @@ $tw_select = static function ( $key, $label, $options, $help = '' ) use ( $tw_s 
 			$tw_text( 'security_threshold', __( 'Failed logins before alert', 'tilawah' ), __( 'From one address within an hour.', 'tilawah' ), 'number', 'min="3" max="1000"' );
 			$tw_check( 'email_new_user', __( 'New accounts', 'tilawah' ), __( 'Email me when someone registers.', 'tilawah' ) );
 			$tw_check( 'email_digest', __( 'Weekly summary', 'tilawah' ), __( 'Email me a summary every Monday.', 'tilawah' ) );
+			break;
+		case 'visitors':
+			$tw_check( 'track_visitors', __( 'Visitor analytics', 'tilawah' ), __( 'Record visits, the sections people use, time spent, actions, traffic sources, devices and location.', 'tilawah' ) );
+			$tw_check( 'track_guests', __( 'Guests', 'tilawah' ), __( 'Also count visitors who are not signed in (with a random ID kept in their browser, no cookies).', 'tilawah' ) );
+			$tw_select( 'ip_mode', __( 'IP addresses', 'tilawah' ), array( 'full' => __( 'Store the full IP address', 'tilawah' ), 'short' => __( 'Store a shortened IP (last part removed)', 'tilawah' ), 'none' => __( 'Don\'t store IP addresses', 'tilawah' ) ), __( 'Full IPs are personal data in many countries. They are included in personal data exports and erased on request.', 'tilawah' ) );
+			$tw_check( 'geo_lookup', __( 'Location lookup', 'tilawah' ), __( 'Find each visitor\'s country and city from their IP address using the free service freeipapi.com (your server sends it the IP). Cloudflare\'s location headers are used instead when your site is behind Cloudflare.', 'tilawah' ) );
+			$tw_select( 'ip_header', __( 'Visitor IP comes from', 'tilawah' ), array( 'auto' => __( 'Automatic (Cloudflare when detected, otherwise the connection)', 'tilawah' ), 'remote' => __( 'The connection (REMOTE_ADDR)', 'tilawah' ), 'cloudflare' => __( 'Cloudflare (CF-Connecting-IP)', 'tilawah' ), 'forwarded' => __( 'A proxy (X-Forwarded-For)', 'tilawah' ) ), __( 'Only change this if your host puts the site behind a proxy; a wrong choice lets visitors fake their IP.', 'tilawah' ) );
+			$tw_check( 'respect_dnt', __( 'Do Not Track', 'tilawah' ), __( 'Don\'t record visitors whose browser sends Do Not Track or Global Privacy Control.', 'tilawah' ) );
 			break;
 		case 'privacy':
 			$tw_text( 'retention_days', __( 'Keep activity for', 'tilawah' ), __( 'Days. Older activity and daily listening rows are deleted by the daily job. 0 keeps them forever. Users\' own saved history isn\'t affected.', 'tilawah' ), 'number', 'min="0" max="3650"' );

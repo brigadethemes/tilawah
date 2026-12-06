@@ -65,6 +65,13 @@ class Settings {
 			'anonymize_ip'       => true,
 			'delete_on_uninstall' => false,
 			'editor_reports'     => false,
+			// Visitor analytics.
+			'track_visitors'     => true,
+			'track_guests'       => true,
+			'ip_mode'            => 'full',
+			'ip_header'          => 'auto',
+			'geo_lookup'         => true,
+			'respect_dnt'        => false,
 		);
 	}
 
@@ -203,8 +210,11 @@ class Settings {
 		$out['retention_days']     = $int( 'retention_days', 0, 3650 );
 		$out['log_retention_days'] = $int( 'log_retention_days', 7, 3650 );
 
+		$out['ip_mode']   = ( isset( $input['ip_mode'] ) && in_array( $input['ip_mode'], array( 'full', 'short', 'none' ), true ) ) ? $input['ip_mode'] : $cur['ip_mode'];
+		$out['ip_header'] = ( isset( $input['ip_header'] ) && in_array( $input['ip_header'], array( 'auto', 'remote', 'cloudflare', 'forwarded' ), true ) ) ? $input['ip_header'] : $cur['ip_header'];
+
 		// Checkboxes: only applied when the form says which section was submitted.
-		$bools = array( 'enable_pwa', 'banner_enabled', 'email_new_user', 'email_digest', 'email_security', 'anonymize_ip', 'delete_on_uninstall', 'editor_reports' );
+		$bools = array( 'enable_pwa', 'banner_enabled', 'email_new_user', 'email_digest', 'email_security', 'anonymize_ip', 'delete_on_uninstall', 'editor_reports', 'track_visitors', 'track_guests', 'geo_lookup', 'respect_dnt' );
 		$sent  = isset( $input['_bools'] ) ? array_map( 'sanitize_key', (array) $input['_bools'] ) : array_keys( array_intersect_key( $input, array_flip( $bools ) ) );
 		foreach ( $bools as $key ) {
 			if ( in_array( $key, $sent, true ) ) {

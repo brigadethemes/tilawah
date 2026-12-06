@@ -37,6 +37,8 @@ class Admin {
 			'tilawah-users'         => array( __( 'Users', 'tilawah' ), Installer::CAP_VIEW ),
 			'tilawah-activity'      => array( __( 'Activity', 'tilawah' ), Installer::CAP_VIEW ),
 			'tilawah-analytics'     => array( __( 'Analytics', 'tilawah' ), Installer::CAP_VIEW ),
+			'tilawah-engagement'    => array( __( 'Engagement', 'tilawah' ), Installer::CAP_VIEW ),
+			'tilawah-audience'      => array( __( 'Visitors', 'tilawah' ), Installer::CAP_VIEW ),
 			'tilawah-notifications' => array( __( 'Notifications', 'tilawah' ), Installer::CAP_VIEW ),
 			'tilawah-logs'          => array( __( 'Logs', 'tilawah' ), Installer::CAP_MANAGE ),
 			'tilawah-settings'      => array( __( 'Settings', 'tilawah' ), Installer::CAP_MANAGE ),
@@ -73,7 +75,7 @@ class Admin {
 				$label .= $bubble;
 			}
 			$hook = add_submenu_page( 'tilawah', $page[0] . ' ‹ ' . __( 'Tilawah', 'tilawah' ), $label, $page[1], $slug, array( $this, 'render' ) );
-			if ( in_array( $slug, array( 'tilawah-users', 'tilawah-activity', 'tilawah-logs' ), true ) ) {
+			if ( in_array( $slug, array( 'tilawah-users', 'tilawah-activity', 'tilawah-logs', 'tilawah-audience' ), true ) ) {
 				add_action( 'load-' . $hook, array( $this, 'load_list_page' ) );
 			}
 		}
@@ -142,6 +144,8 @@ class Admin {
 			'tilawah-admin',
 			'tilawahAdmin',
 			array(
+				'live'  => esc_url_raw( rest_url( \Tilawah\Rest::NS . '/admin/live' ) ),
+				'nonce' => wp_create_nonce( 'wp_rest' ),
 				'i18n' => array(
 					'confirm'    => __( 'Are you sure?', 'tilawah' ),
 					'cancel'     => __( 'Cancel', 'tilawah' ),
@@ -151,6 +155,11 @@ class Admin {
 					'showChart'  => __( 'Show as chart', 'tilawah' ),
 					'selectRows' => __( 'Select at least one row first.', 'tilawah' ),
 					'working'    => __( 'Working…', 'tilawah' ),
+					'nobody'     => __( 'Nobody is in the app right now.', 'tilawah' ),
+					'updated'    => __( 'Updated just now', 'tilawah' ),
+					'paused'     => __( 'Live updates paused (connection problem). Retrying…', 'tilawah' ),
+					'minIn'      => __( 'min in app', 'tilawah' ),
+					'ago'        => __( 'ago', 'tilawah' ),
 				),
 			)
 		);
@@ -643,6 +652,26 @@ class Admin {
 	}
 
 	/**
+	 * Short duration: 45s, 3m 20s, 2h 05m.
+	 *
+	 * @param int $s Seconds.
+	 * @return string
+	 */
+	public static function duration( $s ) {
+		$s = (int) round( $s );
+		if ( $s < 60 ) {
+			/* translators: %d: seconds. */
+			return sprintf( __( '%ds', 'tilawah' ), $s );
+		}
+		if ( $s < 3600 ) {
+			/* translators: 1: minutes, 2: seconds. */
+			return sprintf( __( '%1$dm %2$02ds', 'tilawah' ), floor( $s / 60 ), $s % 60 );
+		}
+		/* translators: 1: hours, 2: minutes. */
+		return sprintf( __( '%1$dh %2$02dm', 'tilawah' ), floor( $s / 3600 ), floor( ( $s % 3600 ) / 60 ) );
+	}
+
+	/**
 	 * Summary card.
 	 *
 	 * @param string   $label Label.
@@ -651,11 +680,11 @@ class Admin {
 	 * @param string   $hint  Small text.
 	 * @param string   $href  Link.
 	 */
-	public static function card( $label, $value, $delta = false, $hint = '', $href = '' ) {
+	public static function card( $label, $value, $delta = false, $hint = '', $href = '', $live = '' ) {
 		echo '<div class="tw-card">';
 		echo $href ? '<a class="tw-card-link" href="' . esc_url( $href ) . '">' : '';
 		echo '<span class="tw-card-label">' . esc_html( $label ) . '</span>';
-		echo '<span class="tw-card-value">' . esc_html( $value ) . '</span>';
+		echo '<span class="tw-card-value"' . ( $live ? ' data-live="' . esc_attr( $live ) . '"' : '' ) . '>' . esc_html( $value ) . '</span>';
 		if ( false !== $delta ) {
 			if ( null === $delta ) {
 				echo '<span class="tw-delta tw-up">' . esc_html__( 'new', 'tilawah' ) . '</span>';

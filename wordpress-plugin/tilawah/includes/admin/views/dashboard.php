@@ -40,16 +40,17 @@ if ( $tw_ids ) {
 }
 ?>
 <h2 class="screen-reader-text"><?php esc_html_e( 'Overview', 'tilawah' ); ?></h2>
+<?php include __DIR__ . '/partials/live.php'; ?>
 <div class="tw-cards">
 	<?php
-	Admin::card( __( 'Total users', 'tilawah' ), number_format_i18n( $tw_o['site_users'] ), false, sprintf( /* translators: %s: number. */ __( '%s have used the app', 'tilawah' ), number_format_i18n( $tw_o['app_users'] ) ), Admin::url( 'tilawah-users' ) );
-	Admin::card( __( 'Active users', 'tilawah' ), number_format_i18n( $tw_o['active'] ), false, sprintf( /* translators: %d: days. */ __( 'Seen in the last %d days', 'tilawah' ), $tw_o['inactive_days'] ), Admin::url( 'tilawah-users', array( 'status' => 'active' ) ) );
-	Admin::card( __( 'Inactive users', 'tilawah' ), number_format_i18n( $tw_o['inactive'] ), false, sprintf( /* translators: %s: number. */ __( '%s suspended', 'tilawah' ), number_format_i18n( $tw_o['suspended'] ) ), Admin::url( 'tilawah-users', array( 'status' => 'inactive' ) ) );
-	Admin::card( __( 'New registrations', 'tilawah' ), number_format_i18n( $tw_o['new30'] ), Stats::delta( $tw_o['new30'], $tw_o['new_prev'] ), __( 'Last 30 days', 'tilawah' ), Admin::url( 'tilawah-users', array( 'reg_from' => wp_date( 'Y-m-d', time() - 30 * DAY_IN_SECONDS ) ) ) );
+	Admin::card( __( 'Total users', 'tilawah' ), number_format_i18n( $tw_o['site_users'] ), false, sprintf( /* translators: %s: number. */ __( '%s have used the app', 'tilawah' ), number_format_i18n( $tw_o['app_users'] ) ), Admin::url( 'tilawah-users' ), 'overview.site_users' );
+	Admin::card( __( 'Active users', 'tilawah' ), number_format_i18n( $tw_o['active'] ), false, sprintf( /* translators: %d: days. */ __( 'Seen in the last %d days', 'tilawah' ), $tw_o['inactive_days'] ), Admin::url( 'tilawah-users', array( 'status' => 'active' ) ), 'overview.active' );
+	Admin::card( __( 'Inactive users', 'tilawah' ), number_format_i18n( $tw_o['inactive'] ), false, sprintf( /* translators: %s: number. */ __( '%s suspended', 'tilawah' ), number_format_i18n( $tw_o['suspended'] ) ), Admin::url( 'tilawah-users', array( 'status' => 'inactive' ) ), 'overview.inactive' );
+	Admin::card( __( 'New registrations', 'tilawah' ), number_format_i18n( $tw_o['new30'] ), Stats::delta( $tw_o['new30'], $tw_o['new_prev'] ), __( 'Last 30 days', 'tilawah' ), Admin::url( 'tilawah-users', array( 'reg_from' => wp_date( 'Y-m-d', time() - 30 * DAY_IN_SECONDS ) ) ), 'overview.new30' );
 	Admin::card( __( 'Listening time', 'tilawah' ), Admin::minutes( $tw_o['minutes30'] * 60 ), Stats::delta( $tw_o['minutes30'], $tw_o['minutes_prev'] ), sprintf( /* translators: %s: number. */ __( '%s listeners, last 30 days', 'tilawah' ), number_format_i18n( $tw_o['listeners30'] ) ), Admin::url( 'tilawah-analytics' ) );
-	Admin::card( __( 'Surahs played', 'tilawah' ), number_format_i18n( $tw_o['plays30'] ), Stats::delta( $tw_o['plays30'], $tw_o['plays_prev'] ), __( 'Last 30 days', 'tilawah' ), Admin::url( 'tilawah-activity', array( 'event' => 'listen' ) ) );
-	Admin::card( __( 'Logins', 'tilawah' ), number_format_i18n( $tw_o['logins30'] ), false, __( 'Last 30 days', 'tilawah' ), Admin::url( 'tilawah-activity', array( 'event' => 'login' ) ) );
-	Admin::card( __( 'Failed logins', 'tilawah' ), number_format_i18n( $tw_o['failed7'] ), false, __( 'Last 7 days', 'tilawah' ), current_user_can( \Tilawah\Installer::CAP_MANAGE ) ? Admin::url( 'tilawah-logs', array( 'channel' => 'security' ) ) : '' );
+	Admin::card( __( 'Surahs played', 'tilawah' ), number_format_i18n( $tw_o['plays30'] ), Stats::delta( $tw_o['plays30'], $tw_o['plays_prev'] ), __( 'Last 30 days', 'tilawah' ), Admin::url( 'tilawah-activity', array( 'event' => 'listen' ) ), 'overview.plays30' );
+	Admin::card( __( 'Logins', 'tilawah' ), number_format_i18n( $tw_o['logins30'] ), false, __( 'Last 30 days', 'tilawah' ), Admin::url( 'tilawah-activity', array( 'event' => 'login' ) ), 'overview.logins30' );
+	Admin::card( __( 'Failed logins', 'tilawah' ), number_format_i18n( $tw_o['failed7'] ), false, __( 'Last 7 days', 'tilawah' ), current_user_can( \Tilawah\Installer::CAP_MANAGE ) ? Admin::url( 'tilawah-logs', array( 'channel' => 'security' ) ) : '', 'overview.failed7' );
 	?>
 </div>
 
@@ -99,7 +100,7 @@ if ( $tw_ids ) {
 	<section class="tw-panel" aria-labelledby="tw-recent-h">
 		<h2 id="tw-recent-h"><?php esc_html_e( 'Recent activity', 'tilawah' ); ?> <a class="tw-more" href="<?php echo esc_url( Admin::url( 'tilawah-activity' ) ); ?>"><?php esc_html_e( 'View all', 'tilawah' ); ?></a></h2>
 		<?php if ( $tw_recent['rows'] ) : ?>
-			<ul class="tw-feed">
+			<ul class="tw-feed" data-live-list="feed">
 				<?php foreach ( $tw_recent['rows'] as $tw_r ) : ?>
 					<li>
 						<span class="tw-feed-what"><?php echo esc_html( isset( $tw_names[ (int) $tw_r['user_id'] ] ) ? $tw_names[ (int) $tw_r['user_id'] ] : __( 'Someone', 'tilawah' ) ); ?></span>

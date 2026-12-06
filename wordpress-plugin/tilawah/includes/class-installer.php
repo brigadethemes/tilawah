@@ -23,6 +23,8 @@ class Installer {
 	const TABLE_ACTIVITY  = 'tilawah_activity';
 	const TABLE_LISTENING = 'tilawah_listening';
 	const TABLE_LOGS      = 'tilawah_logs';
+	const TABLE_SESSIONS  = 'tilawah_sessions';
+	const TABLE_EVENTS    = 'tilawah_events';
 
 	/**
 	 * Full table name with prefix.
@@ -121,6 +123,7 @@ class Installer {
 	 */
 	public static function deactivate() {
 		Cron::unschedule();
+		wp_clear_scheduled_hook( 'tilawah_geo_lookup' );
 		flush_rewrite_rules( false );
 	}
 
@@ -162,6 +165,71 @@ class Installer {
 			) {$charset};"
 		);
 
+		$sessions = self::table( self::TABLE_SESSIONS );
+		$events   = self::table( self::TABLE_EVENTS );
+
+		// One row per visit (a visit ends after 30 minutes without activity).
+		dbDelta(
+			"CREATE TABLE {$sessions} (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			sid char(32) NOT NULL DEFAULT '',
+			visitor char(32) NOT NULL DEFAULT '',
+			user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			started_at datetime NOT NULL DEFAULT '1970-01-01 00:00:00',
+			last_at datetime NOT NULL DEFAULT '1970-01-01 00:00:00',
+			pages int(10) unsigned NOT NULL DEFAULT 0,
+			seconds int(10) unsigned NOT NULL DEFAULT 0,
+			is_new tinyint(1) unsigned NOT NULL DEFAULT 0,
+			landing varchar(191) NOT NULL DEFAULT '',
+			referrer varchar(191) NOT NULL DEFAULT '',
+			ref_host varchar(100) NOT NULL DEFAULT '',
+			source varchar(40) NOT NULL DEFAULT '',
+			utm_source varchar(60) NOT NULL DEFAULT '',
+			utm_medium varchar(60) NOT NULL DEFAULT '',
+			utm_campaign varchar(100) NOT NULL DEFAULT '',
+			ip varchar(45) NOT NULL DEFAULT '',
+			country char(2) NOT NULL DEFAULT '',
+			country_name varchar(60) NOT NULL DEFAULT '',
+			region varchar(80) NOT NULL DEFAULT '',
+			city varchar(80) NOT NULL DEFAULT '',
+			geo_src varchar(12) NOT NULL DEFAULT '',
+			device varchar(10) NOT NULL DEFAULT '',
+			browser varchar(30) NOT NULL DEFAULT '',
+			os varchar(30) NOT NULL DEFAULT '',
+			lang varchar(12) NOT NULL DEFAULT '',
+			tz varchar(50) NOT NULL DEFAULT '',
+			screen varchar(15) NOT NULL DEFAULT '',
+			section varchar(32) NOT NULL DEFAULT '',
+			detail varchar(64) NOT NULL DEFAULT '',
+			PRIMARY KEY  (id),
+			UNIQUE KEY sid (sid),
+			KEY last_at (last_at),
+			KEY started_at (started_at),
+			KEY user_started (user_id,started_at),
+			KEY visitor (visitor),
+			KEY country (country)
+			) {$charset};"
+		);
+
+		// What people do in the app: section views (with time spent) and actions.
+		dbDelta(
+			"CREATE TABLE {$events} (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			session_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			kind varchar(6) NOT NULL DEFAULT 'view',
+			name varchar(32) NOT NULL DEFAULT '',
+			detail varchar(64) NOT NULL DEFAULT '',
+			seconds int(10) unsigned NOT NULL DEFAULT 0,
+			created_at datetime NOT NULL DEFAULT '1970-01-01 00:00:00',
+			PRIMARY KEY  (id),
+			KEY kind_name_created (kind,name,created_at),
+			KEY created_at (created_at),
+			KEY user_created (user_id,created_at),
+			KEY session_id (session_id)
+			) {$charset};"
+		);
+
 		dbDelta(
 			"CREATE TABLE {$logs} (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -198,7 +266,7 @@ class Installer {
 	public static function tables_status() {
 		global $wpdb;
 		$out = array();
-		foreach ( array( self::TABLE_ACTIVITY, self::TABLE_LISTENING, self::TABLE_LOGS ) as $t ) {
+		foreach ( array( self::TABLE_ACTIVITY, self::TABLE_LISTENING, self::TABLE_SESSIONS, self::TABLE_EVENTS, self::TABLE_LOGS ) as $t ) {
 			$name        = self::table( $t );
 			$out[ $name ] = ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $name ) ) ) === $name );
 		}

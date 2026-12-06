@@ -349,6 +349,121 @@
 		} );
 	} );
 
+
+	/* ---------- live updates ---------- */
+	var root = document.querySelector( '[data-live-root]' );
+	var A = window.tilawahAdmin || {};
+	if ( root && A.live && window.fetch ) {
+		var status = root.querySelector( '[data-live-status]' ), fails = 0, timer = null;
+		var pick = function ( obj, path ) {
+			return path.split( '.' ).reduce( function ( o, k ) {
+				return o && o[ k ] !== undefined ? o[ k ] : undefined;
+			}, obj );
+		};
+		var setText = function ( el, v ) {
+			var t = typeof v === 'number' ? fmt( v ) : String( v );
+			if ( el.textContent !== t ) {
+				el.textContent = t;
+				el.classList.remove( 'tw-flash' );
+				void el.offsetWidth;
+				el.classList.add( 'tw-flash' );
+			}
+		};
+		var li = function ( main, sub ) {
+			var l = document.createElement( 'li' ), a = document.createElement( 'span' );
+			a.className = 'tw-feed-what';
+			a.textContent = main;
+			l.appendChild( a );
+			if ( sub ) {
+				var b = document.createElement( 'span' );
+				b.className = 'tw-sub';
+				b.textContent = sub;
+				l.appendChild( b );
+			}
+			return l;
+		};
+		var render = function ( d ) {
+			document.querySelectorAll( '[data-live]' ).forEach( function ( el ) {
+				var v = pick( d, el.getAttribute( 'data-live' ) );
+				if ( v !== undefined ) {
+					setText( el, v );
+				}
+			} );
+			var secs = document.querySelector( '[data-live-list="sections"]' );
+			if ( secs ) {
+				secs.innerHTML = '';
+				d.sections.forEach( function ( x ) {
+					var l = document.createElement( 'li' ), a = document.createElement( 'span' ), b = document.createElement( 'b' );
+					a.textContent = x.label;
+					b.textContent = fmt( x.n );
+					l.appendChild( a );
+					l.appendChild( b );
+					secs.appendChild( l );
+				} );
+			}
+			var ppl = document.querySelector( '[data-live-list="people"]' );
+			if ( ppl ) {
+				ppl.innerHTML = '';
+				if ( ! d.people.length ) {
+					var e = li( T.nobody );
+					e.className = 'tw-empty';
+					ppl.appendChild( e );
+				}
+				d.people.forEach( function ( p ) {
+					ppl.appendChild( li( p.who + ' · ' + p.where, [ p.place, p.dev, p.mins + ' ' + T.minIn ].filter( Boolean ).join( ' · ' ) ) );
+				} );
+			}
+			var feed = document.querySelector( '[data-live-list="feed"]' );
+			if ( feed && d.feed ) {
+				feed.innerHTML = '';
+				d.feed.forEach( function ( f ) {
+					feed.appendChild( li( f.who, f.what + ' · ' + f.ago + ' ' + T.ago ) );
+				} );
+			}
+			document.querySelectorAll( '.tw-count, .awaiting-mod .pending-count' ).forEach( function ( c ) {
+				if ( c.closest( '.tw-notes, .tw-feed' ) ) {
+					return;
+				}
+				c.textContent = d.unread;
+			} );
+		};
+		var poll = function () {
+			if ( document.hidden ) {
+				return;
+			}
+			fetch( A.live, { credentials: 'same-origin', headers: { 'X-WP-Nonce': A.nonce } } ).then( function ( r ) {
+				if ( ! r.ok ) {
+					throw new Error( r.status );
+				}
+				return r.json();
+			} ).then( function ( d ) {
+				fails = 0;
+				render( d );
+				if ( status ) {
+					status.textContent = T.updated + ' · ' + new Date().toLocaleTimeString( [], { hour: 'numeric', minute: '2-digit', second: '2-digit' } );
+				}
+			} ).catch( function () {
+				fails++;
+				if ( status ) {
+					status.textContent = T.paused;
+				}
+			} );
+		};
+		timer = setInterval( function () {
+			// Back off after repeated failures (e.g. expired login).
+			if ( fails < 3 || fails % 6 === 0 ) {
+				poll();
+			} else {
+				fails++;
+			}
+		}, 10000 );
+		document.addEventListener( 'visibilitychange', function () {
+			if ( ! document.hidden ) {
+				poll();
+			}
+		} );
+	}
+
 	/* Remove the skeleton for charts that failed to parse. */
 	document.querySelectorAll( '.tw-chart .tw-skeleton' ).forEach( function ( s ) {
 		s.remove();

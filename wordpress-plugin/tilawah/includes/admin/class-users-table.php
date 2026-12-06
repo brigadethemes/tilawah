@@ -168,6 +168,7 @@ class Users_Table extends \WP_List_Table {
 			'role'       => __( 'Role', 'tilawah' ),
 			'registered' => __( 'Registered', 'tilawah' ),
 			'last_seen'  => __( 'Last seen', 'tilawah' ),
+			'location'   => __( 'Location', 'tilawah' ),
 			'listening'  => __( 'Listening', 'tilawah' ),
 			'logins'     => __( 'Logins', 'tilawah' ),
 		);
@@ -385,6 +386,11 @@ class Users_Table extends \WP_List_Table {
 			case 'last_seen':
 				$seen = (int) get_user_meta( $user->ID, User_Data::META_SEEN, true );
 				return $seen ? '<span title="' . esc_attr( wp_date( 'Y-m-d H:i', $seen ) ) . '">' . esc_html( Admin::ago( $seen ) ) . '</span>' : '—';
+			case 'location':
+				$cc  = (string) get_user_meta( $user->ID, 'tilawah_country', true );
+				$loc = (string) get_user_meta( $user->ID, 'tilawah_location', true );
+				$ip  = (string) get_user_meta( $user->ID, 'tilawah_last_ip', true );
+				return $cc || $ip ? esc_html( trim( \Tilawah\Visitors::flag( $cc ) . ' ' . $loc ) ) . ( $ip ? '<br><code class="tw-sub">' . esc_html( $ip ) . '</code>' : '' ) : '—';
 			case 'listening':
 				return esc_html( Admin::minutes( (int) get_user_meta( $user->ID, User_Data::META_SECONDS, true ) ) );
 			case 'logins':
