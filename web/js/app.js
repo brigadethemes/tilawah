@@ -494,8 +494,13 @@ function useGps() { if (!navigator.geolocation) return toast("Location isn't ava
    the same settings and history sync to the visitor's WordPress account instead. */
 const WPB = window.TILAWAH_WP || null;
 const Sync = { ready: false, db: null, timer: null, due: 0, status: "" };
-async function wpFetch(method, body) {
-  const r = await fetch(WPB.rest + "me", { method, credentials: "same-origin", headers: Object.assign({ "X-WP-Nonce": WPB.nonce }, body ? { "Content-Type": "application/json" } : {}), body: body ? JSON.stringify(body) : undefined });
+async function wpFetch(method, body, tries = 0) {
+  // Busy shared hosts sometimes refuse a request (429/503/508): wait and try again.
+  const again = () => new Promise(ok => setTimeout(ok, 1200 * (tries + 1))).then(() => wpFetch(method, body, tries + 1));
+  let r;
+  try { r = await fetch(WPB.rest + "me", { method, credentials: "same-origin", headers: Object.assign({ "X-WP-Nonce": WPB.nonce }, body ? { "Content-Type": "application/json" } : {}), body: body ? JSON.stringify(body) : undefined }); }
+  catch (e) { if (tries < 3) return again(); throw e; }
+  if ((r.status === 429 || r.status >= 500) && tries < 3) return again();
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(j.message || ("HTTP " + r.status)); e.code = j.code || ""; throw e; }
   return j;
@@ -508,10 +513,12 @@ function initSync() {
     // A page restored from the back/forward cache may show an old signed-in/out state.
     window.addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
     Sync.ready = true;
-    const start = () => { st.user = WPB.user; pullCloud().catch(e => { Sync.status = e.code === "tilawah_suspended" ? e.message : "Couldn't load your saved data"; }).then(chrome); };
+    const start = (n = 0) => { st.user = WPB.user; pullCloud().catch(e => { Sync.status = e.code === "tilawah_suspended" ? e.message : "Couldn't load your saved data, retrying…";
+      if (e.code !== "tilawah_suspended" && n < 5) setTimeout(() => start(n + 1), 15000); }).then(chrome); };
     if (WPB.user) { start(); return; }
     // The page may be a cached signed-out copy: ask the site who is signed in.
-    if (WPB.session) fetch(WPB.session, { credentials: "same-origin", cache: "no-store" }).then(r => r.json()).then(j => {
+    const ask = (n = 0) => fetch(WPB.session, { credentials: "same-origin", cache: "no-store" }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(e => { if (n < 4) return new Promise(ok => setTimeout(ok, 1000 * (n + 1))).then(() => ask(n + 1)); throw e; });
+    if (WPB.session) ask().then(j => {
       let prev = null; try { prev = localStorage.getItem("tw_wpuid"); } catch (e) {}
       const switched = id => { try { SYNC_KEYS.forEach(k => localStorage.removeItem("tw_" + k)); localStorage.setItem("tw_wpuid", id); } catch (e) {} location.reload(); };
       if (j && j.user) {

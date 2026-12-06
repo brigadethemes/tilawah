@@ -254,6 +254,19 @@ class Frontend {
 		$html = preg_replace( '#<!--\s*Firebase.*?-->\s*#s', '', $html );
 		$html = preg_replace( '#<script src="https://www\.gstatic\.com/firebasejs/[^"]+"></script>\s*#', '', $html );
 
+		// Put the app's own stylesheets inside the page. Shared hosts often refuse some of
+		// several simultaneous requests (CloudLinux "508 Resource Limit Reached"); a refused
+		// stylesheet leaves the page unstyled on first visits. Inline, it can't go missing.
+		$html = preg_replace_callback(
+			'#<link rel="stylesheet" href="(css/[a-z0-9\-]+\.css)">#',
+			static function ( $m ) {
+				$file = TILAWAH_DIR . 'app/' . $m[1];
+				$css  = is_readable( $file ) ? (string) file_get_contents( $file ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local bundled file.
+				return '' === $css ? $m[0] : '<style id="tw-' . esc_attr( basename( $m[1], '.css' ) ) . '">' . str_ireplace( '</style', '<\/style', $css ) . '</style>';
+			},
+			$html
+		);
+
 		// Point relative asset URLs at the plugin folder.
 		$html = preg_replace_callback(
 			'#(href|src)="((?:css|js|icons)/[^"?]+)"#',
@@ -312,9 +325,27 @@ class Frontend {
 			$boot .= '<style>#banner{display:none!important}</style>';
 		}
 
-		$app_js = '<script src="' . esc_url( $base . 'js/app.js?ver=' . $ver ) . '"></script>';
-		$track  = $cfg['track'] ? '<script src="' . esc_url( TILAWAH_URL . 'assets/app/track.js?ver=' . $ver ) . '" defer></script>' : '';
-		$html   = str_replace( $app_js, $boot . "\n" . $app_js . $track, $html );
+		// Load the scripts one after another and retry any the server refuses (see the
+		// note on stylesheets above), instead of several parallel <script> tags.
+		$scripts = array( $base . 'js/data.js?ver=' . $ver, $base . 'js/app.js?ver=' . $ver );
+		if ( $cfg['track'] ) {
+			$scripts[] = TILAWAH_URL . 'assets/app/track.js?ver=' . $ver;
+		}
+		$loader  = '<script>(function(){var q=' . wp_json_encode( array_map( 'esc_url_raw', $scripts ), JSON_UNESCAPED_SLASHES | JSON_HEX_TAG ) . ',o=' . wp_json_encode( $overrides, $flags ) . ';';
+		$loader .= 'function load(i,n){if(i>=q.length)return;var s=document.createElement("script");s.src=q[i];s.async=false;'
+			. 's.onload=function(){if(i===0&&window.CONFIG){Object.assign(window.CONFIG,o);}load(i+1,0);};'
+			. 's.onerror=function(){s.remove();if(n<6){setTimeout(function(){load(i,n+1);},700*(n+1));}else{var e=document.createElement("p");e.style.cssText="position:fixed;left:0;right:0;bottom:0;margin:0;padding:14px;background:#b32d2e;color:#fff;font:15px sans-serif;text-align:center;z-index:99999";e.textContent="The app could not finish loading. Please reload the page.";document.body.appendChild(e);}};'
+			. 'document.body.appendChild(s);}load(0,0);})();</script>';
+		$boot    = str_replace( 'Object.assign(window.CONFIG||{},' . wp_json_encode( $overrides, $flags ) . ');', '', $boot );
+		$html    = preg_replace( '#<script src="[^"]*js/data\.js[^"]*"></script>\s*#', '', $html );
+		$inject  = $boot . "\n" . $loader;
+		$html    = preg_replace_callback(
+			'#<script src="[^"]*js/app\.js[^"]*"></script>#',
+			static function () use ( $inject ) {
+				return $inject;
+			},
+			$html
+		);
 
 		/**
 		 * Filter the full app HTML before it is sent.

@@ -4,7 +4,7 @@ Tags: quran, islam, prayer times, qibla, audio
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.3
+Stable tag: 1.1.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -91,6 +91,9 @@ The plugin adds a suggested section to your privacy policy, and works with Tools
 4. User details.
 
 == Changelog ==
+
+= 1.1.4 =
+* Fixed: on busy shared hosting (CloudLinux "508 Resource Limit Reached") the app could appear unstyled or broken on a first visit. Its styles are now part of the page, scripts load one by one and are retried, and syncing and the sign-in check retry when the server is briefly overloaded.
 
 = 1.1.3 =
 * Fixed: the tasbih count (and other screens) could show 0 after signing in or on a slow page load, and a tap then saved over the real count. The app now never saves before the account's data has loaded, redraws the open screen when it arrives, and keeps whichever tasbih count is further along.
