@@ -480,19 +480,44 @@ document.addEventListener("keydown", e => {
 $("#scrim").onclick = closeDlg;
 function useGps() { if (!navigator.geolocation) return toast("Location isn't available on this device"); toast("Finding your location…"); navigator.geolocation.getCurrentPosition(p => { st.loc = { name: "My location", lat: +p.coords.latitude.toFixed(4), lng: +p.coords.longitude.toFixed(4) }; save("loc"); PT.key = ""; LS.set("times", null); st.route = ""; go("#tools"); }, () => toast("Location permission was denied"), { timeout: 15000, maximumAge: 600000 }); }
 
-/* ---------- Google sign-in and cloud sync (Firebase, optional) ---------- */
+/* ---------- Google sign-in and cloud sync (Firebase, optional) ----------
+   When the app runs inside the WordPress plugin, window.TILAWAH_WP is set and
+   the same settings and history sync to the visitor's WordPress account instead. */
+const WPB = window.TILAWAH_WP || null;
 const Sync = { ready: false, db: null, timer: null, due: 0, status: "" };
+async function wpFetch(method, body) {
+  const r = await fetch(WPB.rest + "me", { method, credentials: "same-origin", headers: Object.assign({ "X-WP-Nonce": WPB.nonce }, body ? { "Content-Type": "application/json" } : {}), body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.message || ("HTTP " + r.status)); e.code = j.code || ""; throw e; }
+  return j;
+}
+const topWin = () => { try { return window.top.location.href ? window.top : window; } catch (e) { return window; } };
 function initSync() {
+  if (WPB) {
+    if (WPB.signLabel) $$('[data-i="signBtn"]').forEach(n => n.textContent = WPB.signLabel);
+    if (WPB.signNote) $("#signNote").textContent = WPB.signNote;
+    Sync.ready = true;
+    if (WPB.user) { st.user = WPB.user; pullCloud().catch(e => { Sync.status = e.code === "tilawah_suspended" ? e.message : "Couldn't load your saved data"; }).then(chrome); }
+    return;
+  }
   if (!CONFIG.firebase || !window.firebase) { $("#signNote").textContent = "Sign-in isn't switched on in this build yet. Your settings and history are kept on this device."; return; }
   try { firebase.initializeApp(CONFIG.firebase); Sync.db = firebase.firestore(); Sync.ready = true; firebase.auth().getRedirectResult().catch(() => {});
     firebase.auth().onAuthStateChanged(async u => { st.user = u; if (u) { try { await pullCloud(); } catch (e) { Sync.status = "Couldn't load your saved data"; } } chrome(); });
   } catch (e) { Sync.ready = false; }
 }
 const userRef = () => Sync.db.collection("users").doc(st.user.uid);
+async function readCloud() {
+  if (WPB) { const r = await wpFetch("GET"); return r.data && typeof r.data === "object" ? r.data : null; }
+  const snap = await userRef().get(); return snap.exists && snap.data().data ? JSON.parse(snap.data().data) : null;
+}
+function writeCloud(data) {
+  if (WPB) return wpFetch("POST", { data });
+  return userRef().set({ data: JSON.stringify(data), profile: { name: st.user.displayName || "", email: st.user.email || "" }, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
+}
 async function pullCloud() {
-  const snap = await userRef().get();
-  if (snap.exists && snap.data().data) { const c = JSON.parse(snap.data().data);
-    SYNC_KEYS.forEach(k => { if (c[k] === undefined) return;
+  const c = await readCloud();
+  if (c) {
+    SYNC_KEYS.forEach(k => { if (c[k] === undefined || c[k] === null) return;
       if (k === "fav") c.fav.forEach(x => st.fav.add(x));
       else if (k === "reciter") { const r = RS(c.reciter); if (r) st.reciter = r; }
       else if (k === "history") { const seen = new Set(); st.history = [...st.history, ...c.history].sort((a, b) => b.at - a.at).filter(h => { const key = h.s + ":" + h.at; if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 200); }
@@ -504,9 +529,10 @@ async function pullCloud() {
 }
 function queuePush(delay) { if (!st.user) return; const due = Date.now() + delay; if (Sync.timer && Sync.due <= due) return; clearTimeout(Sync.timer); Sync.due = due; Sync.timer = setTimeout(pushCloud, delay); }
 async function pushCloud() { clearTimeout(Sync.timer); Sync.timer = null; if (!st.user || !Sync.ready) return; const data = {}; SYNC_KEYS.forEach(k => data[k] = toStore(k));
-  try { await userRef().set({ data: JSON.stringify(data), profile: { name: st.user.displayName || "", email: st.user.email || "" }, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true }); Sync.status = "Synced at " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
-  catch (e) { Sync.status = "Sync failed, will retry"; } const s = $("#syncStatus"); if (s) s.textContent = Sync.status; }
+  try { await writeCloud(data); Sync.status = "Synced at " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+  catch (e) { Sync.status = e && e.code === "tilawah_suspended" ? e.message : "Sync failed, will retry"; } const s = $("#syncStatus"); if (s) s.textContent = Sync.status; }
 async function signIn() {
+  if (WPB) { const t = topWin(); t.location.href = WPB.login + (WPB.login.includes("?") ? "&" : "?") + "redirect_to=" + encodeURIComponent(t.location.href); return; }
   if (!Sync.ready) { toast("Sign-in isn't set up yet. See the README to switch it on."); return; }
   if (Native && Native.googleSignIn) { Native.googleSignIn(); return; }
   const p = new firebase.auth.GoogleAuthProvider();
@@ -515,7 +541,7 @@ async function signIn() {
 }
 window.tilawahGoogleToken = async tok => { try { await firebase.auth().signInWithCredential(firebase.auth.GoogleAuthProvider.credential(tok)); closeDlg(); toast("Signed in"); } catch (e) { toast("Sign-in failed"); } };
 window.tilawahGoogleError = m => toast(m || "Sign-in cancelled");
-async function signOut() { await pushCloud(); await firebase.auth().signOut(); if (Native && Native.googleSignOut) try { Native.googleSignOut(); } catch (e) {} toast("Signed out"); }
+async function signOut() { await pushCloud(); if (WPB) { topWin().location.href = WPB.logout; return; } await firebase.auth().signOut(); if (Native && Native.googleSignOut) try { Native.googleSignOut(); } catch (e) {} toast("Signed out"); }
 window.tilawahResume = () => { PT.key = ""; loadTimes().catch(() => {}); };
 
 /* live clocks */
@@ -527,5 +553,5 @@ if (Native && Native.setTheme) try { Native.setTheme("night"); } catch (e) {}
 chrome(); meta(); paint(); renderBgs(); initSync();
 probe().then(() => { go(location.hash || "#home", true); loadTimes().catch(() => {}); });
 if (LS.get("bannerDay", "") !== dayKey()) setTimeout(() => setBanner(true), 2600);
-if ("serviceWorker" in navigator && location.protocol === "https:" && !Native && !location.hostname.includes("claude")) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && location.protocol === "https:" && !Native && !location.hostname.includes("claude") && (!WPB || WPB.sw)) navigator.serviceWorker.register(WPB ? WPB.sw : "sw.js", WPB ? { scope: WPB.scope } : undefined).catch(() => {});
 }

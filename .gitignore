@@ -7,3 +7,7 @@ android/local.properties
 !android/app/tilawah-test.keystore
 .idea/
 .DS_Store
+
+# WordPress plugin build output
+wordpress-plugin/tilawah/app/
+wordpress-plugin/dist/

@@ -38,6 +38,11 @@ The project has two apps that share one codebase:
 - **Accounts with Google sign-in:** settings, listening history, favourites, saved ayahs, tasbih counts, prayer alarms and listening minutes are saved to each user's account and sync between phone and web. Users can delete their data from the Account page.
 - English or Urdu interface, in a dark glass design with a teal accent.
 
+
+## WordPress plugin
+
+`wordpress-plugin/` turns the web app into a WordPress plugin: the app on a page of your site, WordPress accounts that keep each listener's settings and history, and an admin dashboard (users, activity, analytics, notifications, logs, settings, system). Build it with `./wordpress-plugin/build.sh`, or download `tilawah.zip` from the latest "WordPress plugin" release. Details: [wordpress-plugin/README.md](wordpress-plugin/README.md).
+
 ## Before you publish
 
 1. Open `web/js/data.js` and replace the placeholders in `CONFIG.support` ([BANK NAME], [ACCOUNT NUMBER], [PK IBAN] and so on) with your real details.

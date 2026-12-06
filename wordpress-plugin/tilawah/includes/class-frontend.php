@@ -1,0 +1,229 @@
+<?php
+/**
+ * Front end: serves the full-screen app and the [tilawah] shortcode.
+ *
+ * The app is the same single-page app as the standalone web version (app/),
+ * rendered on its own page without the theme so its design and scripts never
+ * clash with the theme or other plugins. Pages embed it with [tilawah].
+ *
+ * @package Tilawah
+ */
+
+namespace Tilawah;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Front end.
+ */
+class Frontend {
+
+	/**
+	 * Hook everything.
+	 */
+	public function register() {
+		add_filter( 'query_vars', array( $this, 'query_vars' ) );
+		add_action( 'template_redirect', array( $this, 'maybe_render_app' ), 1 );
+		add_shortcode( 'tilawah', array( $this, 'shortcode' ) );
+		add_filter( 'display_post_states', array( $this, 'post_state' ), 10, 2 );
+	}
+
+	/**
+	 * Public query vars.
+	 *
+	 * @param array $vars Vars.
+	 * @return array
+	 */
+	public function query_vars( $vars ) {
+		$vars[] = 'tilawah_app';
+		$vars[] = 'tilawah_sw';
+		$vars[] = 'tilawah_manifest';
+		return $vars;
+	}
+
+	/**
+	 * URL of the app.
+	 *
+	 * @return string
+	 */
+	public static function app_url() {
+		$id = (int) Settings::get( 'app_page_id' );
+		if ( $id && 'publish' === get_post_status( $id ) ) {
+			return get_permalink( $id );
+		}
+		return add_query_arg( 'tilawah_app', '1', home_url( '/' ) );
+	}
+
+	/**
+	 * Label the app page in the Pages list.
+	 *
+	 * @param array    $states States.
+	 * @param \WP_Post $post   Post.
+	 * @return array
+	 */
+	public function post_state( $states, $post ) {
+		if ( (int) Settings::get( 'app_page_id' ) === (int) $post->ID ) {
+			$states['tilawah'] = __( 'Tilawah app', 'tilawah' );
+		}
+		return $states;
+	}
+
+	/**
+	 * Render the app when the app page or ?tilawah_app=1 is requested.
+	 */
+	public function maybe_render_app() {
+		$page = (int) Settings::get( 'app_page_id' );
+		if ( ! get_query_var( 'tilawah_app' ) && ! ( $page && is_page( $page ) ) ) {
+			return;
+		}
+		if ( ! file_exists( TILAWAH_DIR . 'app/index.html' ) ) {
+			wp_die( esc_html__( 'The Tilawah app files are missing. Please reinstall the plugin.', 'tilawah' ), '', array( 'response' => 500 ) );
+		}
+		if ( is_user_logged_in() ) {
+			nocache_headers();
+		}
+		header( 'Content-Type: text/html; charset=utf-8' );
+		header( 'X-Content-Type-Options: nosniff' );
+		header( 'Referrer-Policy: strict-origin-when-cross-origin' );
+		echo $this->app_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from the bundled template; dynamic values escaped in app_html().
+		exit;
+	}
+
+	/**
+	 * Config passed to the app.
+	 *
+	 * @return array
+	 */
+	public function app_config() {
+		$s    = Settings::all();
+		$url  = self::app_url();
+		$path = wp_parse_url( $url, PHP_URL_PATH );
+		$cfg  = array(
+			'rest'      => esc_url_raw( rest_url( Rest::NS . '/' ) ),
+			'nonce'     => '',
+			'user'      => null,
+			'login'     => wp_login_url(),
+			'logout'    => '',
+			'sw'        => $s['enable_pwa'] && is_ssl() ? add_query_arg( 'tilawah_sw', '1', home_url( '/' ) ) : '',
+			'scope'     => $path ? trailingslashit( $path ) : '/',
+			'signLabel' => $s['sign_label'],
+			'signNote'  => $s['sign_note'],
+		);
+		if ( is_user_logged_in() ) {
+			$u             = wp_get_current_user();
+			$cfg['nonce']  = wp_create_nonce( 'wp_rest' );
+			$cfg['logout'] = html_entity_decode( wp_logout_url( $url ), ENT_QUOTES ); // wp_logout_url() returns an HTML-escaped URL.
+			$cfg['user']   = array(
+				'uid'         => (int) $u->ID,
+				'displayName' => $u->display_name,
+				'photoURL'    => get_avatar_url( $u->ID, array( 'size' => 72 ) ),
+			);
+		}
+		return $cfg;
+	}
+
+	/**
+	 * Build the app page from the bundled index.html.
+	 *
+	 * @return string
+	 */
+	public function app_html() {
+		$s    = Settings::all();
+		$base = TILAWAH_URL . 'app/';
+		$ver  = rawurlencode( TILAWAH_VERSION );
+		$html = (string) file_get_contents( TILAWAH_DIR . 'app/index.html' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local bundled file.
+
+		// Firebase is not used inside WordPress: accounts are WordPress accounts.
+		$html = preg_replace( '#<!--\s*Firebase.*?-->\s*#s', '', $html );
+		$html = preg_replace( '#<script src="https://www\.gstatic\.com/firebasejs/[^"]+"></script>\s*#', '', $html );
+
+		// Point relative asset URLs at the plugin folder.
+		$html = preg_replace_callback(
+			'#(href|src)="((?:css|js|icons)/[^"?]+)"#',
+			static function ( $m ) use ( $base, $ver ) {
+				return $m[1] . '="' . esc_url( $base . $m[2] . '?ver=' . $ver ) . '"';
+			},
+			$html
+		);
+		$manifest = $s['enable_pwa'] ? '<link rel="manifest" href="' . esc_url( add_query_arg( 'tilawah_manifest', '1', home_url( '/' ) ) ) . '">' : '';
+		$html     = str_replace( '<link rel="manifest" href="manifest.webmanifest">', $manifest, $html );
+
+		$title = esc_html( $s['app_title'] );
+		$html  = preg_replace( '#<title>.*?</title>#s', '<title>' . $title . ' · ' . esc_html( get_bloginfo( 'name' ) ) . '</title>', $html, 1 );
+
+		// Site settings for the app (before app.js runs).
+		$cfg     = $this->app_config();
+		$support = array();
+		foreach ( (array) $s['support_rows'] as $row ) {
+			$support[] = array( (string) $row[0], (string) $row[1] );
+		}
+		$overrides = array(
+			'appName' => $s['app_title'],
+			'methods' => array( array( 1, 'Karachi (Univ. of Islamic Sciences)' ), array( 3, 'Muslim World League' ), array( 4, 'Umm al-Qura, Makkah' ) ),
+		);
+		if ( $support ) {
+			$overrides['support'] = $support;
+		}
+		if ( '' !== $s['whatsapp'] ) {
+			$overrides['supportWhatsApp'] = $s['whatsapp'];
+		}
+		$defaults = array(
+			'lang'    => $s['default_lang'],
+			'reciter' => $s['default_reciter'],
+			'loc'     => array(
+				'name' => $s['city_name'],
+				'lat'  => (float) $s['city_lat'],
+				'lng'  => (float) $s['city_lng'],
+			),
+			'method'  => (int) $s['method'],
+			'school'  => (int) $s['school'],
+		);
+		$sync_keys = User_Data::KEYS;
+		$flags     = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
+
+		$boot  = '<script>';
+		$boot .= 'window.TILAWAH_WP=' . wp_json_encode( $cfg, $flags ) . ';';
+		$boot .= 'Object.assign(window.CONFIG||{},' . wp_json_encode( $overrides, $flags ) . ');';
+		// Keep one person's synced data from leaking to the next person on a shared device,
+		// then seed the site's defaults for first-time visitors.
+		$boot .= '(function(){try{var ls=localStorage,u=String(TILAWAH_WP.user?TILAWAH_WP.user.uid:0),p=ls.getItem("tw_wpuid"),k=' . wp_json_encode( $sync_keys ) . ';'
+			. 'if(p!==null&&p!=="0"&&p!==u){k.forEach(function(x){ls.removeItem("tw_"+x);});}ls.setItem("tw_wpuid",u);'
+			. 'var d=' . wp_json_encode( $defaults, $flags ) . ';Object.keys(d).forEach(function(x){if(ls.getItem("tw_"+x)===null)ls.setItem("tw_"+x,JSON.stringify(d[x]));});}catch(e){}})();';
+		$boot .= '</script>';
+		if ( ! $s['banner_enabled'] ) {
+			$boot .= '<style>#banner{display:none!important}</style>';
+		}
+
+		$app_js = '<script src="' . esc_url( $base . 'js/app.js?ver=' . $ver ) . '"></script>';
+		$html   = str_replace( $app_js, $boot . "\n" . $app_js, $html );
+
+		/**
+		 * Filter the full app HTML before it is sent.
+		 *
+		 * @param string $html HTML.
+		 */
+		return (string) apply_filters( 'tilawah_app_html', $html );
+	}
+
+	/**
+	 * [tilawah height="820"] embeds the app in any page.
+	 *
+	 * @param array $atts Attributes.
+	 * @return string
+	 */
+	public function shortcode( $atts ) {
+		$atts   = shortcode_atts( array( 'height' => Settings::get( 'embed_height' ) ), $atts, 'tilawah' );
+		$height = max( 400, min( 2000, absint( $atts['height'] ) ) );
+		$page   = (int) Settings::get( 'app_page_id' );
+		// On the app page itself the app is rendered full screen, never nested.
+		if ( $page && is_page( $page ) ) {
+			return '';
+		}
+		return sprintf(
+			'<div class="tilawah-embed" style="max-width:100%%;border-radius:16px;overflow:hidden;background:#0b0d10"><iframe src="%1$s" title="%2$s" style="display:block;width:100%%;height:%3$dpx;border:0" loading="lazy" allow="autoplay; geolocation; clipboard-write; fullscreen"></iframe></div>',
+			esc_url( self::app_url() ),
+			esc_attr( Settings::get( 'app_title' ) ),
+			$height
+		);
+	}
+}

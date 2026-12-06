@@ -1,0 +1,33 @@
+name: WordPress plugin zip
+
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", "wordpress-plugin/**", ".github/workflows/wordpress-plugin.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint PHP
+        run: find wordpress-plugin/tilawah -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Build zip
+        run: ./wordpress-plugin/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tilawah-wordpress-plugin
+          path: wordpress-plugin/dist/tilawah.zip
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: wp-plugin-${{ github.run_number }}
+          name: WordPress plugin (build ${{ github.run_number }})
+          prerelease: true
+          files: wordpress-plugin/dist/tilawah.zip
+          body: |
+            Tilawah WordPress plugin. Download `tilawah.zip` and install it from Plugins › Add New › Upload Plugin.
