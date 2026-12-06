@@ -508,7 +508,21 @@ function initSync() {
     // A page restored from the back/forward cache may show an old signed-in/out state.
     window.addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
     Sync.ready = true;
-    if (WPB.user) { st.user = WPB.user; pullCloud().catch(e => { Sync.status = e.code === "tilawah_suspended" ? e.message : "Couldn't load your saved data"; }).then(chrome); }
+    const start = () => { st.user = WPB.user; pullCloud().catch(e => { Sync.status = e.code === "tilawah_suspended" ? e.message : "Couldn't load your saved data"; }).then(chrome); };
+    if (WPB.user) { start(); return; }
+    // The page may be a cached signed-out copy: ask the site who is signed in.
+    if (WPB.session) fetch(WPB.session, { credentials: "same-origin", cache: "no-store" }).then(r => r.json()).then(j => {
+      let prev = null; try { prev = localStorage.getItem("tw_wpuid"); } catch (e) {}
+      const switched = id => { try { SYNC_KEYS.forEach(k => localStorage.removeItem("tw_" + k)); localStorage.setItem("tw_wpuid", id); } catch (e) {} location.reload(); };
+      if (j && j.user) {
+        Object.assign(WPB, { user: j.user, nonce: j.nonce, logout: j.logout });
+        const id = String(j.user.uid);
+        if (prev && prev !== "0" && prev !== id) return switched(id); // a different person used this browser before
+        try { localStorage.setItem("tw_wpuid", id); } catch (e) {}
+        start();
+      } else if (prev && prev !== "0") switched("0"); // signed out: don't leave their data on this device
+      else { try { localStorage.setItem("tw_wpuid", "0"); } catch (e) {} }
+    }).catch(() => {});
     return;
   }
   if (!CONFIG.firebase || !window.firebase) { $("#signNote").textContent = "Sign-in isn't switched on in this build yet. Your settings and history are kept on this device."; return; }
