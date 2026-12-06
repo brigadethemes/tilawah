@@ -79,8 +79,11 @@ class Frontend {
 		if ( ! file_exists( TILAWAH_DIR . 'app/index.html' ) ) {
 			wp_die( esc_html__( 'The Tilawah app files are missing. Please reinstall the plugin.', 'tilawah' ), '', array( 'response' => 500 ) );
 		}
-		if ( is_user_logged_in() ) {
-			nocache_headers();
+		// Never cache the app page: it carries the visitor's sign-in state and REST nonce,
+		// and a cached signed-out copy would keep asking people who just logged in to sign in.
+		nocache_headers();
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true ); // Page-cache plugins (WP Super Cache, W3TC, LiteSpeed…).
 		}
 		header( 'Content-Type: text/html; charset=utf-8' );
 		header( 'X-Content-Type-Options: nosniff' );

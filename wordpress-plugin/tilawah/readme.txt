@@ -4,7 +4,7 @@ Tags: quran, islam, prayer times, qibla, audio
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -86,6 +86,11 @@ The plugin adds a suggested section to your privacy policy, and works with Tools
 4. User details.
 
 == Changelog ==
+
+= 1.0.1 =
+* The sign-in button and note now describe the site's own accounts instead of Google (still changeable in Settings).
+* The app page is never cached, so people who just logged in or registered are recognised straight away.
+* Pages restored with the browser's Back button reload to show the current sign-in state.
 
 = 1.0.0 =
 * First release.

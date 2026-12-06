@@ -70,6 +70,15 @@ if (st.last && SURAHS[st.last.s - 1]) { st.surah = SURAHS[st.last.s - 1]; st.ai 
 const SYNC_KEYS = ["lang", "reciter", "fav", "goal", "vol", "bgVol", "loc", "method", "school", "alarms", "urEd", "enEd", "trans", "history", "stats", "tasbih", "last"];
 const toStore = k => k === "fav" ? [...st.fav] : k === "reciter" ? st.reciter.slug : st[k];
 const save = (...ks) => { ks.forEach(k => LS.set(k, toStore(k))); if (ks.some(k => SYNC_KEYS.includes(k))) queuePush(ks.every(k => k === "history" || k === "stats") ? 30000 : 2000); };
+/* Inside the WordPress plugin, sign-in uses the site's own accounts, so the button
+   and note describe that instead of Google (the site owner can change both). */
+if (window.TILAWAH_WP) {
+  const W = window.TILAWAH_WP;
+  I18N.en.signBtn = W.signLabel || "Sign in or create an account";
+  I18N.ur.signBtn = W.signLabel || "سائن ان کریں یا اکاؤنٹ بنائیں";
+  I18N.en.signNote = W.signNote || "Your settings, favourites and listening history are saved to your account on this site.";
+  I18N.ur.signNote = W.signNote || "آپ کی سیٹنگز، پسندیدہ اور سننے کی تاریخ اس سائٹ پر آپ کے اکاؤنٹ میں محفوظ ہوتی ہے۔";
+}
 const L = k => (I18N[st.lang] || I18N.en)[k] || I18N.en[k] || k;
 
 /* ---------- network (AJAX), with offline sample fallback ---------- */
@@ -225,7 +234,7 @@ V.features = () => { const tiles = RECITERS.concat(RECITERS); return `<nav class
 <section class="fsec" id="f-collections"><h2 data-reveal>Collections</h2><p class="muted" data-reveal>Curated sets for work, sleep, protection, Friday and the children.</p><div class="crail">${COLLS.map((c, i) => `<div data-reveal style="--d:${i * .08}s">${collHtml(c)}</div>`).join("")}</div></section>
 <section class="fsec two" id="f-insights"><div class="card" data-reveal><div class="ins" style="grid-template-columns:repeat(3,1fr)"><div><div class="tsub">Daily goal</div><b style="font-size:24px">${st.goal} min</b></div><div><div class="tsub">History</div><b style="font-size:24px">${st.history.length}</b></div><div><div class="tsub">Reciters</div><b style="font-size:24px">${RECITERS.length}</b></div></div></div><div data-reveal style="--d:.15s"><h2>Insights</h2><p class="muted">A daily goal, a streak and a clear view of your week.</p></div></section>
 <section class="fsec" id="platforms" style="text-align:center"><h2 data-reveal>Listen anywhere</h2><div class="plats" data-reveal>${[["Web", "You're here"], ["Android", "Test APK"], ["iPhone", "Later"], ["Car", "Later"]].map(p => `<div class="plat"><b>${p[0]}</b><small>${p[1]}</small></div>`).join("")}</div></section>
-<section class="fsec faq" id="faq"><h2 data-reveal>Frequently asked questions</h2>${[["Is it really free?", "Yes. Every reciter and every surah is free. Donations support the developers."], ["Do I need an account?", "No. Signing in with Google only saves your settings and listening history across devices."], ["Does it have prayer times and Qibla?", "Yes, for your location, with adhan alarms in the Android app."], ["Which languages are supported?", "English and Urdu."]].map(q => `<details><summary>${q[0]}${IC.plus}</summary><p>${q[1]}</p></details>`).join("")}</section>${footer()}`; };
+<section class="fsec faq" id="faq"><h2 data-reveal>Frequently asked questions</h2>${[["Is it really free?", "Yes. Every reciter and every surah is free. Donations support the developers."], ["Do I need an account?", (window.TILAWAH_WP ? "No. Signing in only saves your settings and listening history across devices." : "No. Signing in with Google only saves your settings and listening history across devices.")], ["Does it have prayer times and Qibla?", "Yes, for your location, with adhan alarms in the Android app."], ["Which languages are supported?", "English and Urdu."]].map(q => `<details><summary>${q[0]}${IC.plus}</summary><p>${q[1]}</p></details>`).join("")}</section>${footer()}`; };
 
 /* post-render wiring */
 let io, raTimer;
@@ -494,8 +503,10 @@ async function wpFetch(method, body) {
 const topWin = () => { try { return window.top.location.href ? window.top : window; } catch (e) { return window; } };
 function initSync() {
   if (WPB) {
-    if (WPB.signLabel) $$('[data-i="signBtn"]').forEach(n => n.textContent = WPB.signLabel);
-    if (WPB.signNote) $("#signNote").textContent = WPB.signNote;
+    $$('[data-i="signBtn"]').forEach(n => { n.textContent = L("signBtn"); const g = n.previousElementSibling; if (g && g.tagName === "svg") g.style.display = "none"; });
+    const note = $("#signNote"); if (note) { note.dataset.i = "signNote"; note.textContent = L("signNote"); }
+    // A page restored from the back/forward cache may show an old signed-in/out state.
+    window.addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
     Sync.ready = true;
     if (WPB.user) { st.user = WPB.user; pullCloud().catch(e => { Sync.status = e.code === "tilawah_suspended" ? e.message : "Couldn't load your saved data"; }).then(chrome); }
     return;

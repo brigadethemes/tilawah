@@ -100,8 +100,8 @@ $tw_select = static function ( $key, $label, $options, $help = '' ) use ( $tw_s 
 			$tw_text( 'app_title', __( 'App name', 'tilawah' ), __( 'Shown in the browser tab and when the app is installed on a phone.', 'tilawah' ), 'text', 'maxlength="40" required' );
 			$tw_text( 'embed_height', __( 'Embed height', 'tilawah' ), __( 'Height in pixels of the [tilawah] embed. A single shortcode can override it: [tilawah height="700"].', 'tilawah' ), 'number', 'min="400" max="2000" step="10"' );
 			$tw_check( 'enable_pwa', __( 'Installable app', 'tilawah' ), __( 'Let visitors install the app on their phone and use it offline (needs HTTPS).', 'tilawah' ) );
-			$tw_text( 'sign_label', __( 'Sign-in button text', 'tilawah' ), __( 'Leave empty to keep the app\'s own wording. The button opens your site\'s login page, so if you use a Google login plugin it will offer Google there.', 'tilawah' ), 'text', 'maxlength="60"' );
-			$tw_text( 'sign_note', __( 'Sign-in note', 'tilawah' ), __( 'Small text under the sign-in button. Leave empty to keep the app\'s own wording.', 'tilawah' ), 'text', 'maxlength="200"' );
+			$tw_text( 'sign_label', __( 'Sign-in button text', 'tilawah' ), __( 'Leave empty for "Sign in or create an account". The button opens your site\'s login page, where people can also register (if registration is on) or use a Google login plugin if you have one.', 'tilawah' ), 'text', 'maxlength="60"' );
+			$tw_text( 'sign_note', __( 'Sign-in note', 'tilawah' ), __( 'Small text under the sign-in button. Leave empty for the default note about saving to their account on this site.', 'tilawah' ), 'text', 'maxlength="200"' );
 			break;
 		case 'app':
 			$tw_select( 'default_lang', __( 'Language', 'tilawah' ), array( 'en' => 'English', 'ur' => 'اردو (Urdu)' ), __( 'For first-time visitors. Listeners can change it in the app.', 'tilawah' ) );
