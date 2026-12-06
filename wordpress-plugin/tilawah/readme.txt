@@ -4,7 +4,7 @@ Tags: quran, islam, prayer times, qibla, audio
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.2
+Stable tag: 1.1.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -91,6 +91,9 @@ The plugin adds a suggested section to your privacy policy, and works with Tools
 4. User details.
 
 == Changelog ==
+
+= 1.1.3 =
+* Fixed: the tasbih count (and other screens) could show 0 after signing in or on a slow page load, and a tap then saved over the real count. The app now never saves before the account's data has loaded, redraws the open screen when it arrives, and keeps whichever tasbih count is further along.
 
 = 1.1.2 =
 * Fixed: after signing in from the app, people were left on the WordPress profile page (when a login plugin changed the redirect, or with emailed login links) and the app still showed the signed-out state. Signing in from the app now always returns to the app, signed in.
