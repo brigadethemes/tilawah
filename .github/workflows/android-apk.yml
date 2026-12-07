@@ -1,5 +1,13 @@
-# Builds the Android test APK on every push to main (or when you press "Run workflow").
-# The APK is attached to a GitHub Release, so you can download it straight on your phone.
+# Builds the Android app on every push to main (or when you press "Run workflow").
+#
+# - Secure release (Tilawah.apk + Tilawah.aab): signed with your private release key,
+#   no debugging, code shrunk and obfuscated. Built when these repository secrets exist
+#   (Settings > Secrets and variables > Actions):
+#     TILAWAH_KEYSTORE_BASE64, TILAWAH_KEYSTORE_PASSWORD, TILAWAH_KEY_ALIAS, TILAWAH_KEY_PASSWORD
+#   Without them the release build still runs (unsigned) to check it compiles, but isn't published.
+# - Test build (Tilawah-test.apk): debuggable, signed with the public test key. For testing only.
+#
+# Everything is attached to a GitHub Release, so you can download it straight on your phone.
 name: Build Android APK
 on:
   push:
@@ -10,6 +18,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      HAS_RELEASE_KEY: ${{ secrets.TILAWAH_KEYSTORE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -18,20 +28,58 @@ jobs:
           java-version: "17"
       - name: Accept Android SDK licences (the SDK is preinstalled on GitHub runners)
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-      - name: Build debug APK
+
+      - name: Build test APK
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
           cp app/build/outputs/apk/debug/app-debug.apk ../Tilawah-test.apk
+
+      - name: Build secure release (signed)
+        if: env.HAS_RELEASE_KEY == 'true'
+        working-directory: android
+        env:
+          TILAWAH_KEYSTORE_BASE64: ${{ secrets.TILAWAH_KEYSTORE_BASE64 }}
+          TILAWAH_KEYSTORE_PASSWORD: ${{ secrets.TILAWAH_KEYSTORE_PASSWORD }}
+          TILAWAH_KEY_ALIAS: ${{ secrets.TILAWAH_KEY_ALIAS }}
+          TILAWAH_KEY_PASSWORD: ${{ secrets.TILAWAH_KEY_PASSWORD }}
+        run: |
+          export TILAWAH_KEYSTORE="$RUNNER_TEMP/tilawah-release.jks"
+          echo "$TILAWAH_KEYSTORE_BASE64" | base64 -d > "$TILAWAH_KEYSTORE"
+          ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace
+          rm -f "$TILAWAH_KEYSTORE"
+          cp app/build/outputs/apk/release/app-release.apk ../Tilawah.apk
+          cp app/build/outputs/bundle/release/app-release.aab ../Tilawah.aab
+          # Fail unless the APK is signed with the BrigadeThemes release key.
+          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner verify --print-certs ../Tilawah.apk | tee /dev/stderr | grep -q "CN=BrigadeThemes"
+
+      - name: Check the release build compiles (no key yet, not published)
+        if: env.HAS_RELEASE_KEY != 'true'
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+
       - uses: actions/upload-artifact@v4
         with:
-          name: Tilawah-test-apk
-          path: Tilawah-test.apk
-      - name: Publish APK for phone download
+          name: Tilawah-android
+          path: |
+            Tilawah-test.apk
+            Tilawah.apk
+            Tilawah.aab
+          if-no-files-found: ignore
+
+      - name: Publish for phone download
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Tilawah test build ${{ github.run_number }}
-          prerelease: true
-          files: Tilawah-test.apk
+          name: ${{ env.HAS_RELEASE_KEY == 'true' && format('Tilawah 1.1.{0}', github.run_number) || format('Tilawah test build {0}', github.run_number) }}
+          prerelease: ${{ env.HAS_RELEASE_KEY != 'true' }}
+          fail_on_unmatched_files: false
+          files: |
+            Tilawah.apk
+            Tilawah.aab
+            Tilawah-test.apk
+          body: |
+            **Tilawah.apk**: the secure app to install on phones (signed with the private release key).
+            **Tilawah.aab**: the same app for uploading to the Google Play Console.
+            **Tilawah-test.apk**: test build for debugging only (public test key). Don't share it.

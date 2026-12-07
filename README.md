@@ -39,6 +39,15 @@ The project has two apps that share one codebase:
 - English or Urdu interface, in a dark glass design with a teal accent.
 
 
+
+## Secure Android release
+
+Every push builds two Android files (Releases page):
+- **Tilawah.apk / Tilawah.aab**: the secure release, signed with the private BrigadeThemes key, no debugging, shrunk and obfuscated, backups off, HTTPS only. Install the APK on phones; upload the AAB to the Google Play Console.
+- **Tilawah-test.apk**: debuggable test build signed with the public test key in this repo. For testing only.
+
+The release key is never committed. It is read from four repository secrets (Settings › Secrets and variables › Actions): `TILAWAH_KEYSTORE_BASE64`, `TILAWAH_KEYSTORE_PASSWORD`, `TILAWAH_KEY_ALIAS`, `TILAWAH_KEY_PASSWORD`. Without them, the workflow only checks that the release build compiles. To build a signed release locally, set `TILAWAH_KEYSTORE` (path to the .jks) plus the three other variables, then run `./gradlew assembleRelease bundleRelease` in `android/`.
+
 ## WordPress plugin
 
 `wordpress-plugin/` turns the web app into a WordPress plugin: the app on a page of your site, WordPress accounts that keep each listener's settings and history, and an admin dashboard (users, activity, analytics, notifications, logs, settings, system). Build it with `./wordpress-plugin/build.sh`, or download `tilawah.zip` from the latest "WordPress plugin" release. Details: [wordpress-plugin/README.md](wordpress-plugin/README.md).

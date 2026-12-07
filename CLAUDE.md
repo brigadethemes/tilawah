@@ -15,6 +15,7 @@ APIs (no keys): api.alquran.cloud (text, translations, audio URLs), api.aladhan.
 ## Commands
 - Build the WordPress plugin zip: `./wordpress-plugin/build.sh` → `wordpress-plugin/dist/tilawah.zip`
 - Build test APK: `cd android && ./gradlew assembleDebug` → `android/app/build/outputs/apk/debug/app-debug.apk`
+- Build the secure release: set `TILAWAH_KEYSTORE`, `TILAWAH_KEYSTORE_PASSWORD`, `TILAWAH_KEY_ALIAS`, `TILAWAH_KEY_PASSWORD`, then `cd android && ./gradlew assembleRelease bundleRelease` (on GitHub these come from repository secrets). Release builds are minified (R8): keep `@JavascriptInterface` methods in `proguard-rules.pro`.
 - Install on a USB-connected phone: `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`
 - Run the web app: `cd web && npx serve .` (or `python -m http.server 8080`)
 
@@ -24,5 +25,5 @@ JDK 17, Android SDK (platform 35, build-tools 35). If missing on this machine, i
 ## Notes
 - This code was written without an Android SDK available, so the first build may surface small compile errors; fix them in place.
 - Keep the web app working in plain browsers: every call to `window.TilawahAndroid` must stay optional.
-- Do not commit real bank details or keystores to a public repository.
+- Do not commit real bank details or keystores to a public repository. The release key lives only in GitHub secrets and with the owner; `android/app/tilawah-test.keystore` is a public test key for debug builds only.
 - Owner's rule: don't change existing assets or wording without asking.

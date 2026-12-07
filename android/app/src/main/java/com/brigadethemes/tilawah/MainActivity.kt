@@ -32,6 +32,10 @@ import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
 
+    companion object {
+        private const val APP_HOST = "appassets.androidplatform.net"
+    }
+
     private lateinit var webView: WebView
     private var pendingGeo: Pair<String, GeolocationPermissions.Callback>? = null
 
@@ -69,18 +73,29 @@ class MainActivity : AppCompatActivity() {
             setGeolocationEnabled(true)
             cacheMode = WebSettings.LOAD_DEFAULT
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            // The app is served from bundled assets over https://appassets…, so the
+            // WebView never needs direct file:// or content:// access.
+            allowFileAccess = false
+            allowContentAccess = false
+            if (Build.VERSION.SDK_INT >= 26) safeBrowsingEnabled = true
         }
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         webView.addJavascriptInterface(TilawahBridge(this), "TilawahAndroid")
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                assetLoader.shouldInterceptRequest(request.url)
+                if (request.url.scheme == "https" && request.url.host == APP_HOST) assetLoader.shouldInterceptRequest(request.url) else null
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
-                if (url.host == "appassets.androidplatform.net") return false
-                // Open outside links (e.g. Tanzil) in the phone's browser.
-                startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, url))
+                // Only the bundled app may load inside the WebView (it has the TilawahAndroid bridge).
+                if (url.scheme == "https" && url.host == APP_HOST) return false
+                // Open safe outside links (web pages, WhatsApp, email, phone) in other apps; ignore anything else.
+                if (url.scheme in setOf("https", "http", "mailto", "tel", "whatsapp")) {
+                    try {
+                        startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, url).addCategory(android.content.Intent.CATEGORY_BROWSABLE))
+                    } catch (e: Exception) { /* No app can open it. */ }
+                }
                 return true
             }
         }
