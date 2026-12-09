@@ -42,6 +42,10 @@ class Visitors {
 			'islamic'     => __( 'Islamic tools', 'tilawah' ),
 			'insights'    => __( 'Insights', 'tilawah' ),
 			'features'    => __( 'Features', 'tilawah' ),
+			'explore'     => __( 'Explore (learning hub)', 'tilawah' ),
+			'tafseer'     => __( 'Quran & Tafseer', 'tilawah' ),
+			'seerah'      => __( 'Seerah', 'tilawah' ),
+			'arabic'      => __( 'Learn Arabic', 'tilawah' ),
 			'player'      => __( 'Full-screen player', 'tilawah' ),
 			'mushaf'      => __( 'Mushaf reader', 'tilawah' ),
 		);

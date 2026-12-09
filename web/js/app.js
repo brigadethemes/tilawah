@@ -67,6 +67,7 @@ const st = {
 };
 st.reciter = RS(LS.get("reciter", "ar.alafasy")) || RECITERS[0];
 if (st.last && SURAHS[st.last.s - 1]) { st.surah = SURAHS[st.last.s - 1]; st.ai = st.last.a || 0; }
+const MERGE = {}; // key -> (local, cloud) => merged, for module-owned synced keys
 const SYNC_KEYS = ["lang", "reciter", "fav", "goal", "vol", "bgVol", "loc", "method", "school", "alarms", "urEd", "enEd", "trans", "history", "stats", "tasbih", "last"];
 const toStore = k => k === "fav" ? [...st.fav] : k === "reciter" ? st.reciter.slug : st[k];
 const save = (...ks) => { ks.forEach(k => LS.set(k, toStore(k))); if (ks.some(k => SYNC_KEYS.includes(k))) queuePush(ks.every(k => k === "history" || k === "stats") ? 30000 : 2000); };
@@ -118,14 +119,20 @@ async function surahData(id) {
 
 /* ---------- routing (hash, every view loaded in place) ---------- */
 const ROUTES = ["home", "collections", "reciters", "search", "surahs", "tools", "islamic", "insights", "features"];
-function parse(h) { h = (h || "home").replace(/^#/, ""); for (const p of ["reciter-", "collection-", "surah-", "islamic-"]) if (h.startsWith(p)) return { route: p.slice(0, -1) === "islamic" ? "islamic" : p.slice(0, -1), param: h.slice(p.length) }; return { route: ROUTES.includes(h) ? h : "home", param: "" }; }
+/* Add-on modules (window.TilawahModules) can add routes, "prefix-param" routes, menu items and
+   which menu item a sub-page belongs to. */
+const PREFIXES = ["reciter-", "collection-", "surah-", "islamic-"];
+const NAV = { main: ["home", "collections", "reciters", "search"], more: ["surahs", "tools", "islamic", "insights", "features"], bottom: ["home", "surahs", "tools", "islamic", "insights"] };
+const NAV_PARENT = { reciter: "reciters", collection: "collections", surah: "surahs" };
+const AFTER = [];
+function parse(h) { h = (h || "home").replace(/^#/, ""); for (const p of PREFIXES) if (h.startsWith(p)) return { route: p.slice(0, -1), param: h.slice(p.length) }; return { route: ROUTES.includes(h) ? h : "home", param: "" }; }
 function navHtml() {
-  const items = ["home", "collections", "reciters", "search"], more = ["surahs", "tools", "islamic", "insights", "features"];
-  const cur = st.route === "reciter" ? "reciters" : st.route === "collection" ? "collections" : st.route === "surah" ? "surahs" : st.route;
+  const items = NAV.main, more = NAV.more;
+  const cur = NAV_PARENT[st.route] || st.route;
   const a = r => `<a href="#${r}" ${cur === r ? 'aria-current="page"' : ""}>${IC[r]}<span>${L(r)}</span></a>`;
   return items.map(a).join("") + '<div class="side-sep"></div>' + more.map(a).join("") + `<a href="#home" data-open="donate">${IC.heart}<span>${L("donate")}</span></a>`;
 }
-function bnavHtml() { const cur = st.route === "reciter" ? "reciters" : st.route === "collection" ? "collections" : st.route === "surah" ? "surahs" : st.route; return ["home", "surahs", "tools", "islamic", "insights"].map(r => `<a href="#${r}" ${cur === r ? 'aria-current="page"' : ""}>${IC[r]}<span>${L(r)}</span></a>`).join(""); }
+function bnavHtml() { const cur = NAV_PARENT[st.route] || st.route; return NAV.bottom.map(r => `<a href="#${r}" ${cur === r ? 'aria-current="page"' : ""}>${IC[r]}<span>${L(r)}</span></a>`).join(""); }
 function chrome() {
   $("#nav").innerHTML = navHtml(); $("#bnav").innerHTML = bnavHtml();
   const u = st.user;
@@ -239,7 +246,7 @@ V.features = () => { const tiles = RECITERS.concat(RECITERS); return `<nav class
 /* post-render wiring */
 let io, raTimer;
 function after() {
-  chrome(); clearInterval(raTimer);
+  chrome(); clearInterval(raTimer); AFTER.forEach(f => { try { f(st.route, st.param); } catch (e) { console.error(e); } });
   if (st.route === "collection") renderClist("all", "");
   if (st.route === "insights") { requestAnimationFrame(() => { const a = $("#arc"); if (a) a.setAttribute("stroke-dasharray", (Math.min(1, (st.stats[dayKey()] || 0) / 60 / st.goal) * 100).toFixed(1) + " 100"); }); drawChart(); if (st.user) { const s = $("#sync"); s.setAttribute("data-syncing", ""); s.lastChild.textContent = "Syncing…"; pushCloud().then(() => { s.removeAttribute("data-syncing"); s.lastChild.textContent = "Synced"; }); } }
   if (st.route === "tools") paintQibla();
@@ -554,6 +561,7 @@ async function pullCloud() {
       else if (k === "reciter") { const r = RS(c.reciter); if (r) st.reciter = r; }
       else if (k === "history") { const seen = new Set(); st.history = [...st.history, ...c.history].sort((a, b) => b.at - a.at).filter(h => { const key = h.s + ":" + h.at; if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 200); }
       else if (k === "stats") Object.entries(c.stats).forEach(([d, v]) => st.stats[d] = Math.max(st.stats[d] || 0, v));
+      else if (MERGE[k]) st[k] = MERGE[k](st[k], c[k]);
       else if (k === "tasbih") { const a = st.tasbih || {}, b = c.tasbih || {}; // keep whichever is further along
         st.tasbih = (a.day || "") > (b.day || "") ? a : (b.day || "") > (a.day || "") ? b : ((a.total || 0) > (b.total || 0) ? a : b); }
       else st[k] = c[k];
@@ -589,6 +597,8 @@ setInterval(() => { const np = PT.data ? nextPrayer() : null, el = $("#nextp"); 
 /* ---------- boot ---------- */
 document.documentElement.lang = st.lang; document.documentElement.dir = st.lang === "ur" ? "rtl" : "ltr"; $$("[data-i]").forEach(n => n.textContent = L(n.dataset.i));
 if (Native && Native.setTheme) try { Native.setTheme("night"); } catch (e) {}
+/* Add-on modules: each is a function that receives this API and registers views, routes and menu items. */
+(window.TilawahModules || []).forEach(m => { try { m({ V, ROUTES, PREFIXES, NAV, NAV_PARENT, AFTER, MERGE, SYNC_KEYS, IC, I18N, L, st, LS, save, go, esc, $, $$, toast, sbox, footer, SURAHS, surahData, getJSON, dayKey, CONFIG, isSim: () => SIM, load, RS, openDlg, closeDlg, chrome }); } catch (e) { console.error("Tilawah module failed", e); } });
 chrome(); meta(); paint(); renderBgs(); initSync();
 probe().then(() => { go(location.hash || "#home", true); loadTimes().catch(() => {}); });
 if (LS.get("bannerDay", "") !== dayKey()) setTimeout(() => setBanner(true), 2600);

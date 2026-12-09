@@ -31,7 +31,7 @@ class User_Data {
 	/**
 	 * Keys the app syncs (must match SYNC_KEYS in app.js).
 	 */
-	const KEYS = array( 'lang', 'reciter', 'fav', 'goal', 'vol', 'bgVol', 'loc', 'method', 'school', 'alarms', 'urEd', 'enEd', 'trans', 'history', 'stats', 'tasbih', 'last' );
+	const KEYS = array( 'lang', 'reciter', 'fav', 'goal', 'vol', 'bgVol', 'loc', 'method', 'school', 'alarms', 'urEd', 'enEd', 'trans', 'history', 'stats', 'tasbih', 'last', 'learn' );
 
 	const PRAYERS = array( 'Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha' );
 
@@ -291,6 +291,11 @@ class User_Data {
 						);
 					}
 					break;
+				case 'learn':
+					if ( is_array( $v ) ) {
+						$out[ $key ] = self::clean_learn( $v );
+					}
+					break;
 				case 'last':
 					if ( null === $v ) {
 						$out[ $key ] = null;
@@ -303,6 +308,143 @@ class User_Data {
 					break;
 			}
 		}
+		return $out;
+	}
+
+	/**
+	 * Validate the learning data (Tafseer, Seerah, Learn Arabic). Mirrors normalize() in
+	 * web/js/learn/learn.js; anything that doesn't fit the shape is dropped.
+	 *
+	 * @param array $v Raw.
+	 * @return array
+	 */
+	private static function clean_learn( array $v ) {
+		$now  = ( time() + DAY_IN_SECONDS ) * 1000;
+		$ts   = static function ( $x ) use ( $now ) {
+			return ( is_numeric( $x ) && $x >= 1500000000000 && $x <= $now ) ? (int) $x : 0;
+		};
+		$sub  = static function ( $a, $k ) {
+			return ( isset( $a[ $k ] ) && is_array( $a[ $k ] ) ) ? $a[ $k ] : array();
+		};
+		// A map of id => {at} or {del, at} (tombstones keep deletions in sync).
+		$mark = static function ( $map, $key_re, $limit, $extra = null ) use ( $ts ) {
+			$o = array();
+			foreach ( array_slice( is_array( $map ) ? $map : array(), 0, $limit, true ) as $k => $x ) {
+				if ( ! is_string( $k ) && ! is_int( $k ) ) {
+					continue;
+				}
+				$k = (string) $k;
+				if ( ! preg_match( $key_re, $k ) || ! is_array( $x ) ) {
+					continue;
+				}
+				$at = $ts( isset( $x['at'] ) ? $x['at'] : 0 );
+				if ( ! $at ) {
+					continue;
+				}
+				$e = array( 'at' => $at );
+				if ( isset( $x['del'] ) ) {
+					$e['del'] = $ts( $x['del'] ) ? $ts( $x['del'] ) : $at;
+				} elseif ( $extra ) {
+					$e = $extra( $x, $e );
+					if ( null === $e ) {
+						continue;
+					}
+				}
+				$o[ $k ] = $e;
+			}
+			return $o;
+		};
+		$id_re  = '/^[a-z0-9\-]{1,40}$/';
+		$ayah_re = '/^(?:[1-9]|[1-9][0-9]|10[0-9]|11[0-4]):[0-9]{1,3}$/';
+		$word_re = '/^[\x{0600}-\x{06FF}\x{0750}-\x{077F}\x{08A0}-\x{08FF}]{1,40}$/u';
+
+		$tf  = $sub( $v, 'tf' );
+		$sr  = $sub( $v, 'sr' );
+		$ar  = $sub( $v, 'ar' );
+		$out = array( 'v' => 1 );
+
+		$last = $sub( $tf, 'last' );
+		$read = array();
+		foreach ( $sub( $tf, 'read' ) as $s => $r ) {
+			if ( is_numeric( $s ) && (int) $s >= 1 && (int) $s <= 114 && is_string( $r ) && preg_match( '/^[0-9,\-]{0,1500}$/', $r ) ) {
+				$read[ (string) (int) $s ] = $r;
+			}
+		}
+		$out['tf'] = array(
+			'last'  => ( isset( $last['s'], $last['a'] ) && (int) $last['s'] >= 1 && (int) $last['s'] <= 114 ) ? array( 's' => (int) $last['s'], 'a' => max( 1, min( 286, (int) $last['a'] ) ), 'at' => $ts( isset( $last['at'] ) ? $last['at'] : 0 ) ) : null,
+			'bm'    => $mark( $sub( $tf, 'bm' ), $ayah_re, 3000 ),
+			'notes' => $mark(
+				$sub( $tf, 'notes' ),
+				$ayah_re,
+				1500,
+				static function ( $x, $e ) {
+					$t = isset( $x['t'] ) && is_string( $x['t'] ) ? trim( sanitize_textarea_field( mb_substr( $x['t'], 0, 2000 ) ) ) : '';
+					if ( '' === $t ) {
+						return null;
+					}
+					$e['t'] = $t;
+					return $e;
+				}
+			),
+			'read'  => $read,
+			'src'   => ( isset( $tf['src'] ) && is_string( $tf['src'] ) && preg_match( '/^[a-z0-9.\-]{2,80}$/', $tf['src'] ) ) ? $tf['src'] : '',
+			'tr'    => ( isset( $tf['tr'] ) && is_string( $tf['tr'] ) && preg_match( '/^[a-z]{2}\.[a-z0-9]{2,40}\|[a-z]{2}\.[a-z0-9]{2,40}$/', $tf['tr'] ) ) ? $tf['tr'] : '',
+		);
+
+		$quiz = array();
+		foreach ( array_slice( $sub( $sr, 'quiz' ), 0, 200, true ) as $k => $p ) {
+			if ( preg_match( $id_re, (string) $k ) && is_numeric( $p ) ) {
+				$quiz[ (string) $k ] = max( 0, min( 100, (int) $p ) );
+			}
+		}
+		$out['sr'] = array(
+			'done' => $mark( $sub( $sr, 'done' ), $id_re, 300 ),
+			'bm'   => $mark( $sub( $sr, 'bm' ), $id_re, 300 ),
+			'quiz' => $quiz,
+			'last' => ( isset( $sr['last'] ) && is_string( $sr['last'] ) && preg_match( $id_re, $sr['last'] ) ) ? $sr['last'] : '',
+		);
+
+		$words = array();
+		foreach ( array_slice( $sub( $ar, 'words' ), 0, 2000, true ) as $k => $x ) {
+			if ( preg_match( $word_re, (string) $k ) && is_array( $x ) ) {
+				$words[ (string) $k ] = array(
+					'b' => isset( $x['b'] ) ? max( 0, min( 5, (int) $x['b'] ) ) : 0,
+					't' => $ts( isset( $x['t'] ) ? $x['t'] : 0 ),
+				);
+			}
+		}
+		$out['ar'] = array(
+			'xp'      => isset( $ar['xp'] ) && is_numeric( $ar['xp'] ) ? max( 0, min( 10000000, (int) $ar['xp'] ) ) : 0,
+			'lessons' => $mark(
+				$sub( $ar, 'lessons' ),
+				$id_re,
+				300,
+				static function ( $x, $e ) {
+					if ( isset( $x['s'] ) && is_numeric( $x['s'] ) ) {
+						$e['s'] = max( 0, min( 100, (int) $x['s'] ) );
+					}
+					return $e;
+				}
+			),
+			'words'   => $words,
+			'mine'    => $mark( $sub( $ar, 'mine' ), $word_re, 2000 ),
+			'last'    => ( isset( $ar['last'] ) && is_string( $ar['last'] ) && preg_match( $id_re, $ar['last'] ) ) ? $ar['last'] : '',
+		);
+
+		$days = array();
+		foreach ( $sub( $v, 'days' ) as $d => $x ) {
+			if ( preg_match( '/^\d{4}-\d{2}-\d{2}$/', (string) $d ) && is_array( $x ) ) {
+				$e = array();
+				foreach ( array( 'tf', 'sr', 'ar' ) as $k ) {
+					if ( isset( $x[ $k ] ) && is_numeric( $x[ $k ] ) ) {
+						$e[ $k ] = max( 0, min( 100000, (int) $x[ $k ] ) );
+					}
+				}
+				$days[ (string) $d ] = $e;
+			}
+		}
+		ksort( $days );
+		$out['days'] = array_slice( $days, -120, null, true );
 		return $out;
 	}
 

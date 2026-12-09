@@ -267,6 +267,12 @@ class Frontend {
 			$html
 		);
 
+		// The app's own scripts, in the order index.html lists them (data.js first, app.js last).
+		$app_js = array();
+		if ( preg_match_all( '#<script src="(js/[a-z0-9\-/]+\.js)"></script>#', $html, $found ) ) {
+			$app_js = $found[1];
+		}
+
 		// Point relative asset URLs at the plugin folder.
 		$html = preg_replace_callback(
 			'#(href|src)="((?:css|js|icons)/[^"?]+)"#',
@@ -327,7 +333,14 @@ class Frontend {
 
 		// Load the scripts one after another and retry any the server refuses (see the
 		// note on stylesheets above), instead of several parallel <script> tags.
-		$scripts = array( $base . 'js/data.js?ver=' . $ver, $base . 'js/app.js?ver=' . $ver );
+		// The app's own scripts, in the order index.html lists them (data.js first, app.js last).
+		$scripts = array();
+		foreach ( $app_js as $src ) {
+			$scripts[] = $base . $src . '?ver=' . $ver;
+		}
+		if ( ! $scripts ) {
+			$scripts = array( $base . 'js/data.js?ver=' . $ver, $base . 'js/app.js?ver=' . $ver );
+		}
 		if ( $cfg['track'] ) {
 			$scripts[] = TILAWAH_URL . 'assets/app/track.js?ver=' . $ver;
 		}
@@ -337,7 +350,7 @@ class Frontend {
 			. 's.onerror=function(){s.remove();if(n<6){setTimeout(function(){load(i,n+1);},700*(n+1));}else{var e=document.createElement("p");e.style.cssText="position:fixed;left:0;right:0;bottom:0;margin:0;padding:14px;background:#b32d2e;color:#fff;font:15px sans-serif;text-align:center;z-index:99999";e.textContent="The app could not finish loading. Please reload the page.";document.body.appendChild(e);}};'
 			. 'document.body.appendChild(s);}load(0,0);})();</script>';
 		$boot    = str_replace( 'Object.assign(window.CONFIG||{},' . wp_json_encode( $overrides, $flags ) . ');', '', $boot );
-		$html    = preg_replace( '#<script src="[^"]*js/data\.js[^"]*"></script>\s*#', '', $html );
+		$html    = preg_replace( '#<script src="[^"]*js/(?!app\.js)[a-z0-9\-/]+\.js[^"]*"></script>\s*#', '', $html );
 		$inject  = $boot . "\n" . $loader;
 		$html    = preg_replace_callback(
 			'#<script src="[^"]*js/app\.js[^"]*"></script>#',

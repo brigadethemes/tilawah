@@ -4,7 +4,7 @@ Tags: quran, islam, prayer times, qibla, audio
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.4
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -91,6 +91,13 @@ The plugin adds a suggested section to your privacy policy, and works with Tools
 4. User details.
 
 == Changelog ==
+
+= 1.2.0 =
+* New: Explore, a learning hub with daily items, streaks, "continue learning" and recommendations based on each user's activity.
+* New: Quran & Tafseer. Ayah-by-ayah reading with Arabic, Urdu and English translation and a choice of 13 tafseers (Urdu, English, Arabic), each credited to its author and source. Background of revelation (Asbab al-Nuzul), bookmarks, notes, reading progress and search across a whole tafseer.
+* New: Seerah. 29 lessons from the Prophet's early life to his passing, each with lessons, a practical takeaway, references to the Quran and hadith, and a quiz. Search by people, places and events.
+* New: Learn Arabic. Four levels from the alphabet to verse-by-verse analysis, 153 of the most frequent Quranic words, practice games, a personal word list with spaced review, XP and streaks.
+* Learning progress is saved to the user's account (strictly validated on the server) and the new sections appear in Analytics.
 
 = 1.1.4 =
 * Fixed: on busy shared hosting (CloudLinux "508 Resource Limit Reached") the app could appear unstyled or broken on a first visit. Its styles are now part of the page, scripts load one by one and are retried, and syncing and the sign-in check retry when the server is briefly overloaded.
