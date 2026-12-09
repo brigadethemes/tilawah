@@ -1,6 +1,6 @@
 /* Offline shell for the installable web app */
-const CACHE = "tilawah-v2";
-const SHELL = ["./", "index.html", "css/styles.css", "js/data.js", "js/app.js", "manifest.webmanifest", "icons/icon.svg"];
+const CACHE = "tilawah-v3";
+const SHELL = ["./", "index.html", "css/styles.css", "css/extra.css", "css/learn.css", "js/data.js", "js/learn/learn.js", "js/learn/seerah-data.js", "js/learn/seerah.js", "js/learn/arabic-data.js", "js/learn/arabic.js", "js/app.js", "manifest.webmanifest", "icons/icon.svg"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", e => {
