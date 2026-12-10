@@ -59,6 +59,8 @@ class MainActivity : AppCompatActivity() {
         // Serve the bundled web app from a secure https origin so localStorage, fetch and geolocation work.
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            // Recitations saved for offline listening (see OfflineStore).
+            .addPathHandler("/offline/", WebViewAssetLoader.InternalStoragePathHandler(this, OfflineStore.root(this)))
             .build()
 
         webView = WebView(this)
@@ -127,6 +129,11 @@ class MainActivity : AppCompatActivity() {
         ) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+
+    /** Runs a line of JavaScript in the page (used for download progress). Safe to call from any thread. */
+    fun js(code: String) {
+        runOnUiThread { if (::webView.isInitialized) webView.evaluateJavascript(code, null) }
     }
 
     private fun hasLocationPermission() =

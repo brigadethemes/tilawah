@@ -125,3 +125,7 @@ a.card,.lview a.chip{text-decoration:none;color:inherit}
 }
 @media (max-width:420px){.tfbar{grid-template-columns:1fr}.argrid{grid-template-columns:repeat(4,1fr)}.lqopts{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){.lbar i,.ldcard,.lsec,.arl,.arm{transition:none}}
+
+/* Offline & downloads */
+.dlrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}.dlrow select.field{flex:1;min-width:200px;min-height:40px}.dlrow svg,.srsec .pill svg{width:16px;height:16px}
+#dljob .lprog{margin-bottom:10px}

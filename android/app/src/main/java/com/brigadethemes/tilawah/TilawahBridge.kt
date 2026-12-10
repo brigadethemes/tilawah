@@ -52,4 +52,24 @@ class TilawahBridge(private val activity: MainActivity) {
     fun setTheme(theme: String) {
         activity.setStatusBar(theme == "night")
     }
+
+    /** Saves recitation files for offline listening. json: [{"url": "...", "rel": "audio/<reciter>/<n>.mp3"}]. */
+    @JavascriptInterface
+    fun downloadAudio(jobId: String, json: String) {
+        OfflineStore.download(activity, jobId, json)
+    }
+
+    @JavascriptInterface
+    fun cancelDownload(jobId: String) {
+        OfflineStore.cancel(jobId)
+    }
+
+    /** json: ["audio/<reciter>/<n>.mp3", ...] */
+    @JavascriptInterface
+    fun deleteOffline(json: String) {
+        OfflineStore.delete(activity, json)
+    }
+
+    @JavascriptInterface
+    fun offlineBytes(): Long = OfflineStore.bytes(activity)
 }
