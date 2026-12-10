@@ -4,7 +4,7 @@ Tags: quran, islam, prayer times, qibla, audio
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -91,6 +91,9 @@ The plugin adds a suggested section to your privacy policy, and works with Tools
 4. User details.
 
 == Changelog ==
+
+= 1.2.1 =
+* Offline support: surahs, translations, tafseer and prayer times keep working without internet once opened or saved. New Offline & downloads page. Prayer times are calculated on the device when no saved times exist.
 
 = 1.2.0 =
 * New: Explore, a learning hub with daily items, streaks, "continue learning" and recommendations based on each user's activity.
