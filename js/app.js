@@ -84,11 +84,28 @@ const L = k => (I18N[st.lang] || I18N.en)[k] || I18N.en[k] || k;
 
 /* ---------- network (AJAX), with offline sample fallback ---------- */
 let SIM = false;
-async function getJSON(url, ms = 12000) {
+/* Every successful API response is kept in Cache Storage, so whatever the user has opened once
+   (surahs, translations, prayer calendars) still works offline. */
+const DATA_CACHE = "tilawah-data-v1";
+const isOffline = () => navigator.onLine === false;
+async function cacheGet(url) { try { if (!("caches" in window)) return null; const r = await (await caches.open(DATA_CACHE)).match(url); return r ? await r.json() : null; } catch (e) { return null; } }
+async function cachePut(url, j) { try { if ("caches" in window) await (await caches.open(DATA_CACHE)).put(url, new Response(JSON.stringify(j), { headers: { "Content-Type": "application/json" } })); } catch (e) {} }
+async function cacheFind(test) { try { if (!("caches" in window)) return null; const c = await caches.open(DATA_CACHE), keys = await c.keys(); const k = keys.map(r => r.url).filter(test); for (const u of k) { const r = await c.match(u); if (r) return { url: u, j: await r.json() }; } } catch (e) {} return null; }
+async function getJSON(url, ms = 12000, cacheOnly = false) {
+  if (cacheOnly || isOffline()) { const c = await cacheGet(url); if (c) return c.data; throw new Error("Offline"); }
   const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), ms);
-  try { const r = await fetch(url, { signal: ctl.signal }); if (!r.ok) throw new Error("HTTP " + r.status); const j = await r.json(); if (j.code !== 200) throw new Error(j.status || "API"); return j.data; }
+  try { const r = await fetch(url, { signal: ctl.signal }); if (!r.ok) throw new Error("HTTP " + r.status); const j = await r.json(); if (j.code !== 200) throw new Error(j.status || "API"); cachePut(url, j); return j.data; }
+  catch (e) { const c = await cacheGet(url); if (c) return c.data; throw e; }
   finally { clearTimeout(tm); }
 }
+/* Audio saved for offline (Android app: stored by the app itself; browsers: Cache Storage). */
+const OFF = {
+  base: "https://appassets.androidplatform.net/offline/", // served from the app's private storage
+  audioCache: "tilawah-audio-v1",
+  rec: () => LS.get("offline", { audio: {}, text: 0 }),
+  key: (rc, id) => rc + ":" + id,
+  saved(rc, id) { const r = this.rec().audio[this.key(rc, id)]; return r && r.done ? r : null; },
+};
 async function probe() {
   try { const d = await getJSON(CONFIG.quranApi + "/edition?format=audio&type=versebyverse", 8000); const ar = d.filter(e => e.language === "ar");
     ar.forEach(e => { if (!RS(e.identifier)) RECITERS.push(mkRec([e.identifier, e.englishName, ""])); });
@@ -100,15 +117,26 @@ async function surahData(id) {
   const key = [id, st.reciter.slug, st.urEd, st.enEd].join("|");
   if (cache.has(key)) return cache.get(key);
   let out;
-  if (!SIM) {
+  {
     try {
       const eds = ["quran-uthmani", st.urEd, st.enEd, st.reciter.slug];
-      const d = await getJSON(`${CONFIG.quranApi}/surah/${id}/editions/${eds.join(",")}`);
+      const url = `${CONFIG.quranApi}/surah/${id}/editions/${eds.join(",")}`;
+      let d;
+      try { d = await getJSON(url, 12000, SIM); }
+      catch (e) { // Offline and this exact set isn't saved: use any saved copy of this surah's text.
+        const f = await cacheFind(u => u.includes(`/surah/${id}/editions/quran-uthmani,`)); if (!f) throw e;
+        d = f.j.data; const fe = f.url.split("/editions/")[1].split(",");
+        d = eds.map(x => fe.includes(x) ? d[fe.indexOf(x)] : null).map((x, i) => x || (i === 0 ? d[0] : null));
+        if (!d[1] && fe[1]) d[1] = f.j.data[1]; if (!d[2] && fe[2]) d[2] = f.j.data[2];
+      }
       const by = x => d.find(y => y.edition && y.edition.identifier === x) || d[eds.indexOf(x)];
       const ar = by("quran-uthmani"), ur = by(st.urEd), en = by(st.enEd), au = by(st.reciter.slug);
       out = { id, ayahs: ar.ayahs.map((a, i) => { let t = a.text; if (id !== 1 && i === 0) { const w = t.split(" "); if (w.length > 4 && /سْمِ/.test(w[0])) t = w.slice(4).join(" "); } return { n: a.numberInSurah, ar: t, ur: ur ? ur.ayahs[i].text : "", en: en ? en.ayahs[i].text : "", audio: au ? au.ayahs[i].audio : "" }; }) };
       out.bism = out.ayahs[0].audio ? out.ayahs[0].audio.replace(/\d+\.mp3$/, "1.mp3") : "";
-    } catch (e) { SIM = true; chrome(); }
+      const sv = OFF.saved(st.reciter.slug, id);
+      if (sv) { out.ayahs.forEach((a, i) => { a.remote = a.audio || sv.base + (sv.first + i) + ".mp3"; a.audio = a.remote; }); if (!out.bism) out.bism = sv.base + "1.mp3"; out.saved = true; }
+      else if (isOffline() || SIM) out.ayahs.forEach(a => a.audio = ""); // not saved: read along without audio
+    } catch (e) { if (!isOffline()) { SIM = true; chrome(); } }
   }
   if (!out) {
     const s = SURAHS[id - 1], smp = SAMPLE[id];
@@ -136,7 +164,7 @@ function bnavHtml() { const cur = NAV_PARENT[st.route] || st.route; return NAV.b
 function chrome() {
   $("#nav").innerHTML = navHtml(); $("#bnav").innerHTML = bnavHtml();
   const u = st.user;
-  $("#acct").innerHTML = (SIM ? `<span class="livechip" title="The Quran and prayer-time services can't be reached here, so the app shows sample data and simulated playback."><i></i>Offline preview · sample data</span>` : "") +
+  $("#acct").innerHTML = (isOffline() ? `<span class="livechip" title="No internet connection. Surahs, translations, tafseer and prayer times you have opened or saved still work."><i></i>Offline · saved content</span>` : SIM ? `<span class="livechip" title="The Quran and prayer-time services can't be reached here, so the app shows sample data and simulated playback."><i></i>Offline preview · sample data</span>` : "") +
     (u ? `<div class="me">${u.photoURL ? `<img src="${esc(u.photoURL)}" alt="" width="36" height="36" style="border-radius:50%">` : `<span class="av" style="--h:200">${esc((u.displayName || "U")[0])}</span>`}<div style="min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(u.displayName || "Signed in")}</b><div class="tsub" id="syncStatus">${esc(Sync.status || "Synced")}</div></div><button class="pill ghost sm" data-act="signout">Sign out</button></div>`
       : `<div class="signin"><b>${L("signTitle")}</b><p>${L("signSub")}</p><button class="pill" style="width:100%" data-open="signin">${L("signin")}</button></div>`);
   $("#lang").value = st.lang;
@@ -211,7 +239,7 @@ V.insights = () => { const days = [], now = new Date(); for (let i = 6; i >= 0; 
 <button class="pill ghost exp" style="margin-top:14px" data-act="exp" aria-expanded="false">Listening history ${IC.chev}</button><div class="details" id="details"><div class="card hist" style="margin-top:10px">${st.history.slice(0, 30).map(h => { const s = SURAHS[h.s - 1], r = RS(h.r) || st.reciter; return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="track" data-surah="${h.s}" data-ai="${h.a}"><span class="num"><span class="n">${h.s}</span><span class="pl">${IC.play}</span></span><span style="min-width:0"><div class="tname">${esc(s.en)} · ayah ${h.a + 1}</div><div class="tsub">${esc(r.name)}</div></span></button><span class="meta">${new Date(h.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span></div>`; }).join("") || '<p class="tsub">Nothing yet.</p>'}</div></div>${footer()}`; };
 V.tools = async () => { let err = ""; try { await loadTimes(); } catch (e) { err = "Couldn't load prayer times."; }
   const np = nextPrayer(), q = qibla(st.loc.lat, st.loc.lng), dist = Math.round(distKm(st.loc.lat, st.loc.lng, 21.4225, 39.8262)), modes = [["Adhan", IC.sound], ["Notify", IC.bell], ["Off", IC.off]];
-  return `<h1>${L("tools")}</h1><p class="muted" style="margin-top:-12px">${esc(st.loc.name)} · ${new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}${hijri() ? " · " + esc(hijri()) : ""}${PT.sample ? " · sample times" : ""}</p>
+  return `<h1>${L("tools")}</h1><p class="muted" style="margin-top:-12px">${esc(st.loc.name)} · ${new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}${hijri() ? " · " + esc(hijri()) : ""}${PT.sample ? " · sample times" : ""}${PT.calc ? " · calculated on this device (offline)" : ""}</p>
 <div class="chips" style="margin-bottom:16px"><button class="chip" data-act="gps">${IC.pin}My location</button>${CITIES.map((x, i) => `<button class="chip" data-city="${i}" aria-pressed="${x[0] === st.loc.name}">${x[0]}</button>`).join("")}</div>
 <div class="tools"><div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><b style="font-size:18px">${esc(st.loc.name)}</b><span class="tsub tnum" id="nextp">${np ? np.name + " in " + left(np.at) : ""}</span></div><div class="ptimes" style="margin-top:10px">${err ? `<p class="muted">${err}</p>` : prayerList().map(p => `<div class="pt${np && np.name === p.name && np.at.getDate() === p.at.getDate() ? " next" : ""}"><span class="nm">${p.name} <span class="u" style="font-size:12px;color:var(--ink3)">${p.ur}</span></span><span>${p.at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>${p.name === "Sunrise" ? '<span style="min-width:84px"></span>' : `<button class="al m${st.alarms[p.name]}" data-alarm="${p.name}" aria-label="${p.name} alarm: ${modes[st.alarms[p.name]][0]}">${modes[st.alarms[p.name]][1]}${modes[st.alarms[p.name]][0]}</button>`}</div>`).join("")}</div>
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><select id="method" style="width:auto" aria-label="Calculation method">${CONFIG.methods.map(([v, l]) => `<option value="${v}" ${v === st.method ? "selected" : ""}>${l}</option>`).join("")}</select><select id="school" style="width:auto" aria-label="Asr"><option value="1" ${st.school === 1 ? "selected" : ""}>Asr: Hanafi</option><option value="0" ${st.school === 0 ? "selected" : ""}>Asr: Standard</option></select></div>
@@ -318,9 +346,22 @@ async function load(s, autoplay = true, startAi = 0) {
 function playAyah() {
   const a = curAyah(); if (!a) return ended();
   st.status = "playing"; statTick = 0; simAt = 0;
-  if (useSim()) { audio.pause(); const words = a.ar ? a.ar.split(" ").length : 6; simDur = (1600 + words * 520) / (st.speed || 1); simStart = performance.now(); }
-  else { const u = st.part === "bism" ? st.data.bism : a.audio; if (audio.src !== u) audio.src = u; else audio.currentTime = 0; audio.volume = st.vol / 100; const p = audio.play(); if (p && p.catch) p.catch(() => { st.status = "paused"; paint(); meta(); toast("Press play to start listening"); }); const nx = st.data.ayahs[st.ai + 1]; if (nx && nx.audio && pre.src !== nx.audio) pre.src = nx.audio; }
+  if (useSim()) { if (isOffline() && !st.simNote) { st.simNote = 1; toast("Offline: this surah's audio isn't saved, so it reads along without sound"); } audio.pause(); const words = a.ar ? a.ar.split(" ").length : 6; simDur = (1600 + words * 520) / (st.speed || 1); simStart = performance.now(); }
+  else { const u = st.part === "bism" ? st.data.bism : a.audio, seq = loadSeq, ai = st.ai, part = st.part;
+    const go_ = src => { if (seq !== loadSeq || ai !== st.ai || part !== st.part || st.status !== "playing") return; if (audio.dataset.k !== u) { audio.src = src; audio.dataset.k = u; } else audio.currentTime = 0; audio.volume = st.vol / 100; const p = audio.play(); if (p && p.catch) p.catch(() => { st.status = "paused"; paint(); meta(); toast("Press play to start listening"); }); };
+    if (st.data.saved) offlineSrc(u).then(go_); else go_(u);
+    const nx = st.data.ayahs[st.ai + 1]; if (!st.data.saved && nx && nx.audio && pre.src !== nx.audio) pre.src = nx.audio; }
   cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); paint(); meta(); bgPlay();
+}
+// A saved ayah: read it from the app's storage (Android) or Cache Storage (browser) as a blob.
+let offBlob = "";
+async function offlineSrc(u) {
+  const m = u.match(/\/audio\/(?:\d+\/)?([a-z0-9.\-]+)\/(\d+)\.mp3$/i); if (!m) return u;
+  const tries = [];
+  if (Native) tries.push(() => fetch(`${OFF.base}audio/${m[1]}/${m[2]}.mp3`));
+  if ("caches" in window) tries.push(async () => (await caches.open(OFF.audioCache)).match(u));
+  for (const t of tries) { try { const r = await t(); if (r && r.ok) { const b = await r.blob(); if (b.size) { if (offBlob) URL.revokeObjectURL(offBlob); offBlob = URL.createObjectURL(b); return offBlob; } } } catch (e) {} }
+  return u;
 }
 function ayahEnded() {
   if (st.part === "bism") { st.part = "ar"; return playAyah(); }
@@ -370,14 +411,47 @@ async function loadTimes() {
   const d = new Date(), date = `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}`, key = [date, st.loc.lat.toFixed(3), st.loc.lng.toFixed(3), st.method, st.school].join("|");
   if (PT.key === key && PT.data) return PT.data;
   const c = LS.get("times", null); if (c && c.key === key) { PT.data = c.data; PT.key = key; PT.sample = false; scheduleAlarms(); return PT.data; }
-  try { if (SIM) throw 0; PT.data = await getJSON(`${CONFIG.prayerApi}/timings/${date}?latitude=${st.loc.lat}&longitude=${st.loc.lng}&method=${st.method}&school=${st.school}`); PT.sample = false; LS.set("times", { key, data: PT.data }); }
-  catch (e) { PT.data = { timings: Object.fromEntries(PN.map(([n], i) => [n, SAMPLE_TIMES[i]])), date: null }; PT.sample = true; }
+  const cal = (y, m) => `${CONFIG.prayerApi}/calendar/${y}/${m}?latitude=${st.loc.lat}&longitude=${st.loc.lng}&method=${st.method}&school=${st.school}`;
+  try { // A whole month is fetched and saved, so the times keep working offline.
+    const month = await getJSON(cal(d.getFullYear(), d.getMonth() + 1), 12000, SIM);
+    PT.data = month.find(x => +x.date.gregorian.day === d.getDate()) || month[d.getDate() - 1]; if (!PT.data) throw 0;
+    PT.sample = false; PT.calc = false; LS.set("times", { key, data: PT.data });
+    if (PT.data.meta && PT.data.meta.timezone) { const z = LS.get("tz", {}); z[st.loc.lat.toFixed(2) + "," + st.loc.lng.toFixed(2)] = PT.data.meta.timezone; LS.set("tz", z); }
+    if (!isOffline()) { const n = new Date(d.getFullYear(), d.getMonth() + 1, 1); getJSON(cal(n.getFullYear(), n.getMonth() + 1)).catch(() => {}); } // next month too
+  } catch (e) { PT.data = calcTimes(d); PT.sample = false; PT.calc = true; }
   PT.key = key; scheduleAlarms(); return PT.data;
+}
+/* Prayer times calculated on the device (standard astronomical method), used when offline and no
+   saved calendar covers today. Same angles as the chosen Aladhan method; Asr by the chosen school. */
+function locTz(at) {
+  const z = LS.get("tz", {})[st.loc.lat.toFixed(2) + "," + st.loc.lng.toFixed(2)];
+  if (z) { try { const p = new Date(at.toLocaleString("en-US", { timeZone: z })), u = new Date(at.toLocaleString("en-US", { timeZone: "UTC" })); return (p - u) / 36e5; } catch (e) {} }
+  const dev = -at.getTimezoneOffset() / 60; return Math.abs(st.loc.lng / 15 - dev) <= 1.5 ? dev : Math.round(st.loc.lng / 15);
+}
+function calcTimes(day) {
+  const M = { 1: [18, 18], 3: [18, 17], 4: [18.5, "90m"] }[st.method] || [18, 18], lat = st.loc.lat, lng = st.loc.lng, tz = locTz(day);
+  const rad = x => x * Math.PI / 180, deg = x => x * 180 / Math.PI, fix = (a, b) => { a = a - b * Math.floor(a / b); return a < 0 ? a + b : a; };
+  const y = day.getFullYear(), mo = day.getMonth() + 1, dd = day.getDate(), Y = mo <= 2 ? y - 1 : y, Mo = mo <= 2 ? mo + 12 : mo, A = Math.floor(Y / 100), B = 2 - A + Math.floor(A / 4);
+  const jd0 = Math.floor(365.25 * (Y + 4716)) + Math.floor(30.6001 * (Mo + 1)) + dd + B - 1524.5 - lng / (15 * 24);
+  const sun = jd => { const D = jd - 2451545, g = fix(357.529 + .98560028 * D, 360), q = fix(280.459 + .98564736 * D, 360), L = fix(q + 1.915 * Math.sin(rad(g)) + .02 * Math.sin(rad(2 * g)), 360), e = 23.439 - .00000036 * D;
+    const RA = fix(deg(Math.atan2(Math.cos(rad(e)) * Math.sin(rad(L)), Math.cos(rad(L)))) / 15, 24); return { decl: deg(Math.asin(Math.sin(rad(e)) * Math.sin(rad(L)))), eqt: q / 15 - RA }; };
+  const noon = t => fix(12 - sun(jd0 + t).eqt, 24);
+  const angleTime = (ang, t, ccw) => { const dc = sun(jd0 + t).decl, n = noon(t); const T = deg(Math.acos((-Math.sin(rad(ang)) - Math.sin(rad(dc)) * Math.sin(rad(lat))) / (Math.cos(rad(dc)) * Math.cos(rad(lat))))) / 15; return n + (ccw ? -T : T); };
+  const asr = (f, t) => { const dc = sun(jd0 + t).decl; return angleTime(-deg(Math.atan(1 / (f + Math.tan(rad(Math.abs(lat - dc)))))), t, false); };
+  let t = { Fajr: 5, Sunrise: 6, Dhuhr: 12, Asr: 13, Maghrib: 18, Isha: 18 };
+  for (let i = 0; i < 2; i++) { const p = k => t[k] / 24;
+    t = { Fajr: angleTime(M[0], p("Fajr"), true), Sunrise: angleTime(.833, p("Sunrise"), true), Dhuhr: noon(p("Dhuhr")), Asr: asr(st.school === 1 ? 2 : 1, p("Asr")), Maghrib: angleTime(.833, p("Maghrib"), false), Isha: typeof M[1] === "number" ? angleTime(M[1], p("Isha"), false) : 0 }; }
+  if (typeof M[1] !== "number") t.Isha = t.Maghrib + 1.5;
+  const hm = h => { if (!isFinite(h)) return "--:--"; h = fix(h + tz - lng / 15, 24); let m = Math.round(h * 60); return pad(Math.floor(m / 60) % 24) + ":" + pad(m % 60); };
+  let hj = null; try { const parts = Object.fromEntries(new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", { day: "numeric", month: "long", year: "numeric" }).formatToParts(day).map(x => [x.type, x.value])); hj = { day: parts.day, month: { en: parts.month }, year: String(parts.year || parts.relatedYear || "").replace(/\D.*$/, "") }; } catch (e) {}
+  return { timings: Object.fromEntries(PN.map(([n]) => [n, hm(t[n])])), date: hj ? { hijri: hj } : null };
 }
 function prayerList(off = 0) { if (!PT.data) return []; const b = new Date(); b.setDate(b.getDate() + off); return PN.map(([name, ur]) => { const [h, m] = String(PT.data.timings[name]).split(" ")[0].split(":").map(Number); return { name, ur, at: new Date(b.getFullYear(), b.getMonth(), b.getDate(), h, m) }; }); }
 function nextPrayer() { const now = new Date(); return [...prayerList(0), ...prayerList(1)].filter(p => p.name !== "Sunrise").find(p => p.at > now) || null; }
 const left = at => { const s = Math.max(0, Math.floor((at - new Date()) / 1000)); return `${Math.floor(s / 3600)}h ${pad(Math.floor(s % 3600 / 60))}m ${pad(s % 60)}s`; };
 const hijri = () => { const h = PT.data && PT.data.date && PT.data.date.hijri; return h ? `${h.day} ${h.month.en} ${h.year} AH` : ""; };
+window.addEventListener("online", () => { if (SIM) { SIM = false; cache.clear(); probe(); } chrome(); });
+window.addEventListener("offline", () => { chrome(); toast("You're offline. Saved surahs, prayer times and lessons still work."); });
 let webTimers = [];
 function scheduleAlarms() {
   if (!PT.data || PT.sample) return; const now = Date.now();
@@ -598,7 +672,7 @@ setInterval(() => { const np = PT.data ? nextPrayer() : null, el = $("#nextp"); 
 document.documentElement.lang = st.lang; document.documentElement.dir = st.lang === "ur" ? "rtl" : "ltr"; $$("[data-i]").forEach(n => n.textContent = L(n.dataset.i));
 if (Native && Native.setTheme) try { Native.setTheme("night"); } catch (e) {}
 /* Add-on modules: each is a function that receives this API and registers views, routes and menu items. */
-(window.TilawahModules || []).forEach(m => { try { m({ V, ROUTES, PREFIXES, NAV, NAV_PARENT, AFTER, MERGE, SYNC_KEYS, IC, I18N, L, st, LS, save, go, esc, $, $$, toast, sbox, footer, SURAHS, surahData, getJSON, dayKey, CONFIG, isSim: () => SIM, load, RS, openDlg, closeDlg, chrome }); } catch (e) { console.error("Tilawah module failed", e); } });
+(window.TilawahModules || []).forEach(m => { try { m({ V, ROUTES, PREFIXES, NAV, NAV_PARENT, AFTER, MERGE, SYNC_KEYS, IC, I18N, L, st, LS, save, go, esc, $, $$, toast, sbox, footer, SURAHS, surahData, getJSON, dayKey, CONFIG, isSim: () => SIM, clearSurahCache: () => cache.clear(), isOffline, cacheGet, cachePut, cacheFind, OFF, Native, loadTimes, PT, load, RS, openDlg, closeDlg, chrome }); } catch (e) { console.error("Tilawah module failed", e); } });
 chrome(); meta(); paint(); renderBgs(); initSync();
 probe().then(() => { go(location.hash || "#home", true); loadTimes().catch(() => {}); });
 if (LS.get("bannerDay", "") !== dayKey()) setTimeout(() => setBanner(true), 2600);

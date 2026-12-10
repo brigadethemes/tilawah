@@ -105,13 +105,15 @@
   function playClip(url) { try { if (clip) clip.pause(); clip = new Audio(url); clip.play().catch(() => toast("Couldn't play the recitation")); } catch (e) {} }
 
   /* ---------- fetching with mirrors and a timeout ---------- */
-  async function fetchJSON(urls, ms = 15000) {
-    let last;
+  async function fetchJSON(urls, ms = 15000, cacheOnly = false) {
+    let last; const key = [].concat(urls)[0];
+    if (cacheOnly || T.isOffline()) { const c = await T.cacheGet(key); if (c) return c; throw new Error("Offline"); }
     for (const u of [].concat(urls)) {
       const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), ms);
-      try { const r = await fetch(u, { signal: ctl.signal }); if (!r.ok) throw new Error("HTTP " + r.status); return await r.json(); }
+      try { const r = await fetch(u, { signal: ctl.signal }); if (!r.ok) throw new Error("HTTP " + r.status); const j = await r.json(); T.cachePut(key, j); return j; }
       catch (e) { last = e; } finally { clearTimeout(tm); }
     }
+    const c = await T.cacheGet(key); if (c) return c; // saved copy
     throw last || new Error("Network");
   }
 
@@ -272,7 +274,7 @@
   async function fillTafsir(s) {
     const src = tfSrc(), box = $("#tfverses"); if (!box) return;
     let t; try { t = await tafsirFor(src, s); } catch (e) {
-      $$(".tftext").forEach(x => x.innerHTML = `<p class="muted">Couldn't load ${esc(src.name)}. Check your connection, or choose another tafseer above.</p>`); return;
+      $$(".tftext").forEach(x => x.innerHTML = `<p class="muted">${T.isOffline() ? `${esc(src.name)} for this surah isn't saved for offline. Save it from Downloads when you're online, or choose another tafseer.` : `Couldn't load ${esc(src.name)}. Check your connection, or choose another tafseer above.`}</p>`); return;
     }
     if (+box.dataset.s !== s) return;
     let lastWith = 0;
@@ -437,6 +439,6 @@ ${footer()}`;
   const recommendations = () => RECS.map(f => { try { return f(); } catch (e) { return ""; } }).filter(Boolean).slice(0, 4);
 
   /* ---------- shared API for seerah.js and arabic.js ---------- */
-  window.TilawahLearn = { T, mergeLearn, normalize, svg, bar, back, para, esc, skeleton, persist, touch, streak, daySeed, speak, playClip, ayahAudio, fetchJSON, section: f => SECTIONS.push(f), daily: f => DAILY.push(f), cont: f => CONTINUE.push(f), rec: f => RECS.push(f), surahLink, sname, liveEntries };
+  window.TilawahLearn = { T, TAFSIRS, tafsirFor, contextFor: s => tafsirFor(CONTEXT_SRC, s), surahText, mergeLearn, normalize, svg, bar, back, para, esc, skeleton, persist, touch, streak, daySeed, speak, playClip, ayahAudio, fetchJSON, section: f => SECTIONS.push(f), daily: f => DAILY.push(f), cont: f => CONTINUE.push(f), rec: f => RECS.push(f), surahLink, sname, liveEntries };
   (window.TilawahLearnModules || []).forEach(m => { try { m(window.TilawahLearn); } catch (e) { console.error("Tilawah learn module failed", e); } });
 });
